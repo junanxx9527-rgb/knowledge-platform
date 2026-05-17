@@ -1,0 +1,64 @@
+import uuid
+from datetime import datetime
+from sqlalchemy import String, Float, Integer, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from .database import Base
+
+
+def new_uuid():
+    return str(uuid.uuid4())
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    modules: Mapped[list["Module"]] = relationship("Module", back_populates="creator")
+
+
+class Module(Base):
+    __tablename__ = "modules"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    module_type: Mapped[str] = mapped_column(String, default="tool")  # tool | skill | principle
+    level: Mapped[int] = mapped_column(Integer, default=1)            # 1=基础 2=大模块 3=超大模块
+    parent_id: Mapped[str | None] = mapped_column(String, ForeignKey("modules.id"), nullable=True)
+    content: Mapped[dict | None] = mapped_column(JSON, nullable=True) # Tiptap JSON
+    price: Mapped[float] = mapped_column(Float, default=0.0)
+    created_by: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    pos_x: Mapped[float] = mapped_column(Float, default=0.0)          # 图谱中的 x 坐标
+    pos_y: Mapped[float] = mapped_column(Float, default=0.0)          # 图谱中的 y 坐标
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    creator: Mapped["User"] = relationship("User", back_populates="modules")
+    children: Mapped[list["Module"]] = relationship("Module", foreign_keys=[parent_id])
+
+    # 出发的依赖边（本模块是前置）
+    out_edges: Mapped[list["ModuleEdge"]] = relationship(
+        "ModuleEdge", foreign_keys="ModuleEdge.source_id", back_populates="source"
+    )
+    # 进入的依赖边（本模块需要前置）
+    in_edges: Mapped[list["ModuleEdge"]] = relationship(
+        "ModuleEdge", foreign_keys="ModuleEdge.target_id", back_populates="target"
+    )
+
+
+class ModuleEdge(Base):
+    """模块之间的有向连线：source → target（source 是 target 的前置依赖）"""
+    __tablename__ = "module_edges"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    source_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
+    target_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    source: Mapped["Module"] = relationship("Module", foreign_keys=[source_id], back_populates="out_edges")
+    target: Mapped["Module"] = relationship("Module", foreign_keys=[target_id], back_populates="in_edges")
