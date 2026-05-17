@@ -1,9 +1,9 @@
 "use client";
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Handle, Position, NodeProps } from "reactflow";
 import { useRouter } from "next/navigation";
-import { deleteModule } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
+import { updateModule as apiUpdateModule } from "@/lib/api";
 
 const TYPE_COLOR: Record<string, string> = {
   tool: "bg-blue-100 border-blue-400",
@@ -19,44 +19,113 @@ const TYPE_LABEL: Record<string, string> = {
 
 export default memo(function ModuleNode({ data, id }: NodeProps) {
   const router = useRouter();
-  const removeModule = useGraphStore((s) => s.removeModule);
-  const [deleting, setDeleting] = useState(false);
+  const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate } = useGraphStore();
 
+  const isRenaming = renamingId === id;
   const colorClass = TYPE_COLOR[data.module_type] ?? "bg-gray-100 border-gray-400";
 
-  async function handleDelete(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (!confirm(`删除模块「${data.title}」？`)) return;
-    setDeleting(true);
-    await deleteModule(id);
-    removeModule(id);
+  const [renameVal, setRenameVal] = useState<string>(data.title);
+  const renameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isRenaming) {
+      setRenameVal(data.title);
+      const t = setTimeout(() => renameRef.current?.focus(), 50);
+      return () => clearTimeout(t);
+    }
+  }, [isRenaming, data.title]);
+
+  async function commitRename() {
+    const trimmed = renameVal.trim();
+    setRenamingId(null);
+    if (!trimmed || trimmed === data.title) return;
+    await apiUpdateModule(id, { title: trimmed });
+    storeUpdate(id, { title: trimmed });
   }
 
+  function onRenameKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter") commitRename();
+    if (e.key === "Escape") setRenamingId(null);
+  }
+
+  // Search highlight / dim
+  const matched = searchQuery.length > 0 && data.title.toLowerCase().includes(searchQuery.toLowerCase());
+  const dimmed = searchQuery.length > 0 && !matched;
+
+  const highlightStyle: React.CSSProperties = matched
+    ? { boxShadow: "0 0 0 3px rgba(251,191,36,0.85), 0 0 16px rgba(251,191,36,0.35)" }
+    : {};
+  const opacityStyle: React.CSSProperties = dimmed ? { opacity: 0.25 } : {};
+
+  // ── Group (parent) node ──────────────────────────────────────────────
+  if (data.isParent) {
+    return (
+      <div
+        className={`absolute inset-0 rounded-xl border-2 ${colorClass}`}
+        style={{
+          backgroundColor: "rgba(255,255,255,0.55)",
+          ...highlightStyle,
+          ...opacityStyle,
+        }}
+      >
+        {/* Title badge pinned to top-left */}
+        <div
+          className={`absolute top-3 left-3 px-3 py-2 rounded-lg border-2 ${colorClass} bg-white shadow-sm cursor-pointer select-none z-10`}
+          onDoubleClick={() => router.push(`/module/${id}`)}
+        >
+          <div className="text-xs text-gray-500 mb-0.5">
+            {TYPE_LABEL[data.module_type] ?? data.module_type}
+          </div>
+          {isRenaming ? (
+            <input
+              ref={renameRef}
+              value={renameVal}
+              onChange={(e) => setRenameVal(e.target.value)}
+              onBlur={commitRename}
+              onKeyDown={onRenameKeyDown}
+              onClick={(e) => e.stopPropagation()}
+              className="font-semibold text-sm text-gray-800 bg-transparent outline-none border-b border-blue-400 min-w-[100px] w-auto"
+            />
+          ) : (
+            <div className="font-semibold text-sm text-gray-800 min-w-[80px]">
+              {data.title}
+            </div>
+          )}
+        </div>
+
+        <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
+        <Handle type="source" position={Position.Right} className="w-3 h-3 bg-gray-400" />
+      </div>
+    );
+  }
+
+  // ── Leaf node ────────────────────────────────────────────────────────
   return (
     <div
       className={`relative px-4 py-3 rounded-lg border-2 shadow-sm min-w-[140px] cursor-pointer select-none ${colorClass}`}
+      style={{ ...highlightStyle, ...opacityStyle }}
       onDoubleClick={() => router.push(`/module/${id}`)}
     >
-      {/* 左侧入口 handle（接受连线）*/}
       <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
 
-      {/* 类型标签 */}
-      <div className="text-xs text-gray-500 mb-1">{TYPE_LABEL[data.module_type] ?? data.module_type}</div>
+      <div className="text-xs text-gray-500 mb-1">
+        {TYPE_LABEL[data.module_type] ?? data.module_type}
+      </div>
 
-      {/* 标题 */}
-      <div className="font-medium text-sm text-gray-800 leading-tight">{data.title}</div>
+      {isRenaming ? (
+        <input
+          ref={renameRef}
+          value={renameVal}
+          onChange={(e) => setRenameVal(e.target.value)}
+          onBlur={commitRename}
+          onKeyDown={onRenameKeyDown}
+          onClick={(e) => e.stopPropagation()}
+          className="font-medium text-sm text-gray-800 bg-transparent outline-none border-b border-blue-400 w-full"
+        />
+      ) : (
+        <div className="font-medium text-sm text-gray-800 leading-tight">{data.title}</div>
+      )}
 
-      {/* 删除按钮 */}
-      <button
-        onClick={handleDelete}
-        disabled={deleting}
-        className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-400 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 hover:opacity-100 hover:bg-red-600 transition-opacity"
-        title="删除"
-      >
-        ×
-      </button>
-
-      {/* 右侧出口 handle（发起连线）*/}
       <Handle type="source" position={Position.Right} className="w-3 h-3 bg-gray-400" />
     </div>
   );

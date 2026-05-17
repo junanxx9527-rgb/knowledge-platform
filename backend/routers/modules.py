@@ -54,7 +54,7 @@ def update_module(
     ).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
-    for k, v in body.model_dump(exclude_none=True).items():
+    for k, v in body.model_dump(exclude_unset=True).items():
         setattr(module, k, v)
     module.updated_at = datetime.utcnow()
     db.commit()
@@ -102,6 +102,17 @@ def update_position(
     return module
 
 
+def _cascade_delete(db: Session, module_id: str):
+    children = db.query(models.Module).filter(models.Module.parent_id == module_id).all()
+    for child in children:
+        _cascade_delete(db, child.id)
+        db.query(models.ModuleEdge).filter(
+            (models.ModuleEdge.source_id == child.id) |
+            (models.ModuleEdge.target_id == child.id)
+        ).delete()
+        db.delete(child)
+
+
 @router.delete("/{module_id}")
 def delete_module(
     module_id: str,
@@ -114,7 +125,7 @@ def delete_module(
     ).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
-    # 删除相关的边
+    _cascade_delete(db, module_id)
     db.query(models.ModuleEdge).filter(
         (models.ModuleEdge.source_id == module_id) |
         (models.ModuleEdge.target_id == module_id)

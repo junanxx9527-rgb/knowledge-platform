@@ -11,12 +11,8 @@ const TYPES = [
 
 export default function Toolbar() {
   const addModule = useGraphStore((s) => s.addModule);
-  const modules = useGraphStore((s) => s.modules);
-
   const [title, setTitle] = useState("");
   const [moduleType, setModuleType] = useState("tool");
-  const [level, setLevel] = useState(1);
-  const [parentId, setParentId] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -27,10 +23,8 @@ export default function Toolbar() {
       const res = await createModule({
         title: title.trim(),
         module_type: moduleType,
-        level,
-        parent_id: parentId || null,
-        pos_x: Math.random() * 600,
-        pos_y: Math.random() * 400,
+        pos_x: 80 + Math.random() * 500,
+        pos_y: 80 + Math.random() * 300,
       });
       addModule(res.data);
       setTitle("");
@@ -46,11 +40,11 @@ export default function Toolbar() {
         onClick={() => setOpen((o) => !o)}
         className="bg-white border border-gray-300 rounded-lg px-4 py-2 text-sm font-medium shadow hover:bg-gray-50"
       >
-        + 新建模块
+        ＋ 新建模块
       </button>
 
       {open && (
-        <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-4 w-72 flex flex-col gap-3">
+        <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-4 w-64 flex flex-col gap-3">
           <div className="font-semibold text-gray-700">新建模块</div>
 
           <input
@@ -62,49 +56,18 @@ export default function Toolbar() {
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
 
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <label className="text-xs text-gray-500 mb-1 block">类型</label>
-              <select
-                value={moduleType}
-                onChange={(e) => setModuleType(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm"
-              >
-                {TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex-1">
-              <label className="text-xs text-gray-500 mb-1 block">层级</label>
-              <select
-                value={level}
-                onChange={(e) => setLevel(Number(e.target.value))}
-                className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm"
-              >
-                <option value={1}>基础模块</option>
-                <option value={2}>大模块</option>
-                <option value={3}>超大模块</option>
-              </select>
-            </div>
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">类型</label>
+            <select
+              value={moduleType}
+              onChange={(e) => setModuleType(e.target.value)}
+              className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm"
+            >
+              {TYPES.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </select>
           </div>
-
-          {modules.length > 0 && (
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">归属父模块（可选）</label>
-              <select
-                value={parentId}
-                onChange={(e) => setParentId(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm"
-              >
-                <option value="">无</option>
-                {modules.map((m) => (
-                  <option key={m.id} value={m.id}>{m.title}</option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div className="flex gap-2">
             <button
@@ -122,7 +85,9 @@ export default function Toolbar() {
             </button>
           </div>
 
-          <p className="text-xs text-gray-400">双击节点可编辑内容，拖拽节点间连线建立依赖关系，双击连线可删除</p>
+          <p className="text-xs text-gray-400">
+            拖拽节点到另一节点内建立层级 · 拖出则解除层级 · 右键节点查看更多操作
+          </p>
         </div>
       )}
     </div>
