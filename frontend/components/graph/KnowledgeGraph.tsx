@@ -497,6 +497,7 @@ export default function KnowledgeGraph() {
   // ── Render ────────────────────────────────────────────────────────────
   return (
     <div style={{ width: "100%", height: "100%" }}>
+      {/* 下方 zoomOnDoubleClick=false 必须保留：只读用户节点不可拖动时，双击会被画布缩放吞掉、打不开模块 */}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -511,7 +512,6 @@ export default function KnowledgeGraph() {
         onInit={setRfInstance}
         nodesDraggable={isAdmin}
         nodesConnectable={isAdmin}
-        {/* 必须为 false：不可拖动的节点(只读用户)双击会被画布缩放吞掉，导致无法打开模块详情页 */}
         zoomOnDoubleClick={false}
         fitView
         deleteKeyCode={null}
