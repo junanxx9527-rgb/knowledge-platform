@@ -195,14 +195,18 @@ export default function KnowledgeGraph() {
   useEffect(() => {
     async function onKeyDown(e: KeyboardEvent) {
       if (!e.ctrlKey) return;
-      if (e.key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        const entry = popUndo();
-        if (entry) await entry.undo();
-      } else if ((e.key === "z" && e.shiftKey) || e.key === "y") {
-        e.preventDefault();
-        const entry = popRedo();
-        if (entry) await entry.redo();
+      try {
+        if (e.key === "z" && !e.shiftKey) {
+          e.preventDefault();
+          const entry = popUndo();
+          if (entry) await entry.undo();
+        } else if ((e.key === "z" && e.shiftKey) || e.key === "y") {
+          e.preventDefault();
+          const entry = popRedo();
+          if (entry) await entry.redo();
+        }
+      } catch (err) {
+        console.error("undo/redo failed:", err);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -214,6 +218,7 @@ export default function KnowledgeGraph() {
     async (_, draggedNode) => {
       if (!rfInstance) return;
       const allNodes = rfInstance.getNodes();
+      try {
 
       // Capture pre-drag state from store (before any storeUpdateModule call)
       const storeMod = modules.find((m) => m.id === draggedNode.id);
@@ -316,6 +321,9 @@ export default function KnowledgeGraph() {
           },
         });
       }
+      } catch (err) {
+        console.error("drag save failed:", err);
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rfInstance, storeUpdateModule, modules, pushHistory]
@@ -377,14 +385,18 @@ export default function KnowledgeGraph() {
     setContextMenu(null);
     if (!confirm(`删除模块「${nodeTitle}」及其所有子模块？无法恢复。`)) return;
 
-    // Capture subtree and connected edges before deletion
     const toDelete = collectDescendants(nodeId, modules);
     const deletedModules = topoSort(modules.filter((m) => toDelete.has(m.id)));
     const deletedEdges = storeEdges.filter(
       (e) => toDelete.has(e.source_id) || toDelete.has(e.target_id)
     );
 
-    await deleteModule(nodeId, true);
+    try {
+      await deleteModule(nodeId, true);
+    } catch (err) {
+      console.error("delete failed:", err);
+      return;
+    }
     storeRemoveModule(nodeId);
 
     pushHistory({
@@ -413,7 +425,12 @@ export default function KnowledgeGraph() {
     const orphanedChildren = modules.filter((m) => m.parent_id === nodeId);
     const newParentId = mod?.parent_id ?? null;
 
-    await deleteModule(nodeId, false);
+    try {
+      await deleteModule(nodeId, false);
+    } catch (err) {
+      console.error("delete failed:", err);
+      return;
+    }
     storeOrphanModule(nodeId, newParentId);
 
     if (mod) {
@@ -447,13 +464,19 @@ export default function KnowledgeGraph() {
 
   async function submitAddChild() {
     if (!addingChildTo || !newChildTitle.trim()) return;
-    const res = await createModule({
-      title: newChildTitle.trim(),
-      module_type: "tool",
-      parent_id: addingChildTo,
-      pos_x: 20,
-      pos_y: 90,
-    });
+    let res;
+    try {
+      res = await createModule({
+        title: newChildTitle.trim(),
+        module_type: "tool",
+        parent_id: addingChildTo,
+        pos_x: 20,
+        pos_y: 90,
+      });
+    } catch (err) {
+      console.error("create module failed:", err);
+      return;
+    }
     const created = res.data;
     storeAddModule(created);
     setAddingChildTo(null);

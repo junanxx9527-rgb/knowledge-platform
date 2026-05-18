@@ -11,11 +11,12 @@ const TYPES = [
 
 export default function Toolbar() {
   const { addModule, removeModule, pushHistory, currentUser } = useGraphStore();
-  if (!currentUser?.can_modify) return null;
   const [title, setTitle] = useState("");
   const [moduleType, setModuleType] = useState("tool");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+
+  if (!currentUser?.can_modify) return null;
 
   async function handleCreate() {
     if (!title.trim()) return;
