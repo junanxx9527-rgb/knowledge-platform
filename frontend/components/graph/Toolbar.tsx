@@ -16,7 +16,8 @@ export default function Toolbar() {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
 
-  if (!currentUser?.can_modify) return null;
+  // 仅管理员可见新建入口；普通用户为只读，无新建模块能力
+  if (currentUser?.role !== "admin") return null;
 
   async function handleCreate() {
     if (!title.trim()) return;

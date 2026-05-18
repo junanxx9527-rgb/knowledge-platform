@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { getModule, updateContent, updateModule, Module } from "@/lib/api";
+import { useGraphStore } from "@/lib/store";
 
 const ModuleEditor = dynamic(() => import("@/components/editor/ModuleEditor"), { ssr: false });
 
@@ -16,6 +17,10 @@ export default function ModulePage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
+  const currentUser = useGraphStore((s) => s.currentUser);
+
+  // 仅管理员可修改；普通用户只能进入页面查看内容
+  const canModify = currentUser?.role === "admin";
 
   const [module, setModule] = useState<Module | null>(null);
   const [saving, setSaving] = useState(false);
@@ -23,6 +28,7 @@ export default function ModulePage() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState("");
 
+  // 加载模块数据（只在 id 变化时运行）
   useEffect(() => {
     if (!localStorage.getItem("token")) { router.push("/"); return; }
     getModule(id).then((res) => {
@@ -79,7 +85,7 @@ export default function ModulePage() {
         <div className="w-px bg-gray-200 h-5" />
 
         {/* 标题 */}
-        {editingTitle ? (
+        {editingTitle && canModify ? (
           <input
             autoFocus
             value={titleInput}
@@ -90,9 +96,9 @@ export default function ModulePage() {
           />
         ) : (
           <h1
-            className="text-lg font-semibold text-gray-800 cursor-pointer hover:text-blue-600"
-            onClick={() => setEditingTitle(true)}
-            title="点击编辑标题"
+            className={`text-lg font-semibold text-gray-800 ${canModify ? "cursor-pointer hover:text-blue-600" : ""}`}
+            onClick={() => canModify && setEditingTitle(true)}
+            title={canModify ? "点击编辑标题" : undefined}
           >
             {module.title}
           </h1>
@@ -101,11 +107,13 @@ export default function ModulePage() {
         {/* 类型选择 */}
         <select
           value={module.module_type}
+          disabled={!canModify}
           onChange={async (e) => {
+            if (!canModify) return;
             const updated = await updateModule(id, { module_type: e.target.value });
             setModule(updated.data);
           }}
-          className="border border-gray-200 rounded-md px-2 py-1 text-xs text-gray-600 ml-2"
+          className="border border-gray-200 rounded-md px-2 py-1 text-xs text-gray-600 ml-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {TYPE_OPTIONS.map((t) => (
             <option key={t.value} value={t.value}>{t.label}</option>
@@ -113,15 +121,16 @@ export default function ModulePage() {
         </select>
 
         <div className="ml-auto flex items-center gap-3">
-          {/* 保存状态 */}
+          {/* 只读标识 / 保存状态 */}
           <span className="text-xs text-gray-400">
-            {saving ? "保存中…" : savedAt ? `已保存 ${savedAt}` : ""}
+            {!canModify ? "只读浏览" : saving ? "保存中…" : savedAt ? `已保存 ${savedAt}` : ""}
           </span>
 
           {/* 发布状态 */}
           <button
-            onClick={togglePublish}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+            onClick={canModify ? togglePublish : undefined}
+            disabled={!canModify}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               module.is_published
                 ? "bg-green-100 text-green-700 hover:bg-green-200"
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -132,11 +141,12 @@ export default function ModulePage() {
         </div>
       </div>
 
-      {/* 编辑器 */}
+      {/* 编辑器（普通用户为只读，ModuleEditor 会隐藏格式工具栏并禁止编辑） */}
       <div className="flex-1 overflow-hidden">
         <ModuleEditor
           content={module.content}
-          onChange={saveContent}
+          onChange={canModify ? saveContent : undefined}
+          readOnly={!canModify}
         />
       </div>
     </div>

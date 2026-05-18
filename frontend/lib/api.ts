@@ -16,9 +16,6 @@ export interface CurrentUser {
   id: string;
   email: string;
   role: "admin" | "user";
-  can_read: boolean;
-  can_drag: boolean;
-  can_modify: boolean;
   created_at: string;
 }
 
@@ -33,10 +30,8 @@ export const getMe = () => api.get<CurrentUser>("/auth/me");
 // ---- Admin ----
 export const listUsers = () => api.get<CurrentUser[]>("/admin/users");
 
-export const updateUserPermissions = (
-  userId: string,
-  data: Partial<Pick<CurrentUser, "can_read" | "can_drag" | "can_modify" | "role">>
-) => api.patch<CurrentUser>(`/admin/users/${userId}/permissions`, data);
+export const updateUserRole = (userId: string, role: "admin" | "user") =>
+  api.patch<CurrentUser>(`/admin/users/${userId}/role`, { role });
 
 // ---- Modules ----
 export interface Module {

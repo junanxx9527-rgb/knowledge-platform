@@ -108,8 +108,8 @@ export default function KnowledgeGraph() {
     currentUser,
   } = useGraphStore();
 
-  const canDrag = currentUser?.can_drag ?? false;
-  const canModify = currentUser?.can_modify ?? false;
+  // 仅管理员可编辑图谱；普通用户为只读浏览
+  const isAdmin = currentUser?.role === "admin";
 
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
 
@@ -503,14 +503,16 @@ export default function KnowledgeGraph() {
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={canModify ? onConnect : undefined}
-        onNodeDragStop={canDrag || canModify ? onNodeDragStop : undefined}
-        onEdgeDoubleClick={canModify ? onEdgeDoubleClick : undefined}
-        onNodeContextMenu={canModify ? onNodeContextMenu : undefined}
+        onConnect={isAdmin ? onConnect : undefined}
+        onNodeDragStop={isAdmin ? onNodeDragStop : undefined}
+        onEdgeDoubleClick={isAdmin ? onEdgeDoubleClick : undefined}
+        onNodeContextMenu={isAdmin ? onNodeContextMenu : undefined}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
         onInit={setRfInstance}
-        nodesDraggable={canDrag || canModify}
-        nodesConnectable={canModify}
+        nodesDraggable={isAdmin}
+        nodesConnectable={isAdmin}
+        {/* 必须为 false：不可拖动的节点(只读用户)双击会被画布缩放吞掉，导致无法打开模块详情页 */}
+        zoomOnDoubleClick={false}
         fitView
         deleteKeyCode={null}
       >

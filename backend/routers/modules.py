@@ -8,9 +8,10 @@ from datetime import datetime
 router = APIRouter(prefix="/modules", tags=["modules"])
 
 
-def _require_modify(user: models.User):
-    if not user.can_modify:
-        raise HTTPException(status_code=403, detail="需要修改权限")
+def _require_admin(user: models.User):
+    """写操作仅管理员可执行；普通用户为只读。"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="需要管理员权限")
 
 
 @router.post("", response_model=schemas.ModuleOut)
@@ -19,7 +20,7 @@ def create_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_modify(current_user)
+    _require_admin(current_user)
     data = body.model_dump(exclude_unset=True)
     if "id" not in data or data["id"] is None:
         from ..models import new_uuid
@@ -36,7 +37,7 @@ def list_modules(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    # All authenticated users with at least can_read see all modules
+    # 所有登录用户均可查看完整图谱
     return db.query(models.Module).all()
 
 
@@ -46,6 +47,7 @@ def get_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    # 所有登录用户均可查看模块内容（后期付费门槛将在此处加判断）
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
@@ -59,7 +61,7 @@ def update_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_modify(current_user)
+    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
@@ -78,7 +80,7 @@ def update_content(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_modify(current_user)
+    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
@@ -96,8 +98,8 @@ def update_position(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    if not (current_user.can_drag or current_user.can_modify):
-        raise HTTPException(status_code=403, detail="需要拖动或修改权限")
+    # 拖动即位置写入，仅管理员可执行
+    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
@@ -126,7 +128,7 @@ def delete_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_modify(current_user)
+    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")

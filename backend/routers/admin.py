@@ -21,20 +21,19 @@ def list_users(
     return db.query(models.User).order_by(models.User.created_at).all()
 
 
-@router.patch("/users/{user_id}/permissions", response_model=schemas.UserOut)
-def update_permissions(
+@router.patch("/users/{user_id}/role", response_model=schemas.UserOut)
+def update_role(
     user_id: str,
-    body: schemas.UserPermissionUpdate,
+    body: schemas.UserRoleUpdate,
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_admin),
 ):
     if user_id == admin.id:
-        raise HTTPException(status_code=400, detail="不能修改自己的权限")
+        raise HTTPException(status_code=400, detail="不能修改自己的角色")
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="用户不存在")
-    for k, v in body.model_dump(exclude_unset=True).items():
-        setattr(user, k, v)
+    user.role = body.role
     db.commit()
     db.refresh(user)
     return user

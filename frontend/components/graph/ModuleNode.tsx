@@ -21,6 +21,11 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   const router = useRouter();
   const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate, pushHistory } = useGraphStore();
 
+  // 双击节点进入模块详情页（管理员和普通用户都可查看）
+  function handleDoubleClick() {
+    router.push(`/module/${id}`);
+  }
+
   const isRenaming = renamingId === id;
   const colorClass = TYPE_COLOR[data.module_type] ?? "bg-gray-100 border-gray-400";
 
@@ -82,7 +87,7 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
         {/* Title badge pinned to top-left */}
         <div
           className={`absolute top-3 left-3 px-3 py-2 rounded-lg border-2 ${colorClass} bg-white shadow-sm cursor-pointer select-none z-10`}
-          onDoubleClick={() => router.push(`/module/${id}`)}
+          onDoubleClick={handleDoubleClick}
         >
           <div className="text-xs text-gray-500 mb-0.5">
             {TYPE_LABEL[data.module_type] ?? data.module_type}
@@ -115,7 +120,7 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
     <div
       className={`relative px-4 py-3 rounded-lg border-2 shadow-sm min-w-[140px] cursor-pointer select-none ${colorClass}`}
       style={{ ...highlightStyle, ...opacityStyle }}
-      onDoubleClick={() => router.push(`/module/${id}`)}
+      onDoubleClick={handleDoubleClick}
     >
       <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
 

@@ -11,10 +11,11 @@ const lowlight = createLowlight(common);
 
 interface Props {
   content: unknown;
-  onChange: (content: unknown) => void;
+  onChange?: (content: unknown) => void;
+  readOnly?: boolean;
 }
 
-export default function ModuleEditor({ content, onChange }: Props) {
+export default function ModuleEditor({ content, onChange, readOnly = false }: Props) {
   const savedRef = useRef(false);
 
   const editor = useEditor({
@@ -24,12 +25,19 @@ export default function ModuleEditor({ content, onChange }: Props) {
       Image,
       CodeBlockLowlight.configure({ lowlight }),
     ],
+    editable: !readOnly,
     content: (content as object) ?? "",
     onUpdate({ editor }) {
-      onChange(editor.getJSON());
-      savedRef.current = false;
+      if (onChange) {
+        onChange(editor.getJSON());
+        savedRef.current = false;
+      }
     },
   });
+
+  useEffect(() => {
+    if (editor) editor.setEditable(!readOnly);
+  }, [editor, readOnly]);
 
   // 初始内容变化时同步（比如从服务器加载后）
   useEffect(() => {
@@ -43,8 +51,8 @@ export default function ModuleEditor({ content, onChange }: Props) {
 
   return (
     <div className="flex flex-col h-full">
-      {/* 工具栏 */}
-      <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-gray-200 bg-gray-50">
+      {/* 工具栏（只读时隐藏） */}
+      {!readOnly && <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-gray-200 bg-gray-50">
         <ToolBtn onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} label="B" title="粗体" />
         <ToolBtn onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} label="I" title="斜体" />
         <ToolBtn onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive("strike")} label="S̶" title="删除线" />
@@ -68,7 +76,7 @@ export default function ModuleEditor({ content, onChange }: Props) {
           label="图片"
           title="插入图片"
         />
-      </div>
+      </div>}
 
       {/* 编辑区 */}
       <EditorContent

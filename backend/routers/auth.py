@@ -12,15 +12,12 @@ def register(body: schemas.UserRegister, db: Session = Depends(get_db)):
     if db.query(models.User).filter(models.User.email == body.email).first():
         raise HTTPException(status_code=400, detail="邮箱已注册")
 
-    # First registered user becomes admin with full permissions
+    # First registered user becomes admin
     is_first = db.query(models.User).count() == 0
     user = models.User(
         email=body.email,
         password_hash=hash_password(body.password),
         role="admin" if is_first else "user",
-        can_read=True,
-        can_drag=is_first,
-        can_modify=is_first,
     )
     db.add(user)
     db.commit()

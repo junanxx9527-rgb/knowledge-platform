@@ -16,9 +16,6 @@ class User(Base):
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
     role: Mapped[str] = mapped_column(String, default="user")       # "admin" | "user"
-    can_read: Mapped[bool] = mapped_column(Boolean, default=True)
-    can_drag: Mapped[bool] = mapped_column(Boolean, default=False)
-    can_modify: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     modules: Mapped[list["Module"]] = relationship("Module", back_populates="creator")

@@ -7,8 +7,10 @@
 ### 后端（终端1）
 ```bash
 cd E:/cc-project/knowledge-platform
-uvicorn backend.main:app --reload --port 8000
+uvicorn backend.main:app --reload --reload-dir backend --port 8000
 ```
+> `--reload-dir backend` 把热重载的文件监视限制在 backend 目录，
+> 否则 uvicorn 会监视整个项目根目录，前端写 `.next` 缓存时会触发后端反复重启。
 
 ### 前端（终端2）
 ```bash

@@ -24,19 +24,13 @@ class UserOut(BaseModel):
     id: str
     email: str
     role: str
-    can_read: bool
-    can_drag: bool
-    can_modify: bool
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
-class UserPermissionUpdate(BaseModel):
-    can_read: bool | None = None
-    can_drag: bool | None = None
-    can_modify: bool | None = None
-    role: str | None = None
+class UserRoleUpdate(BaseModel):
+    role: str
 
 
 # ---- Module ----
