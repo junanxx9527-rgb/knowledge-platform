@@ -1,10 +1,28 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from .database import engine
 from . import models
-from .routers import auth, modules, edges
+from .routers import auth, modules, edges, admin
 
 models.Base.metadata.create_all(bind=engine)
+
+# Add new columns to existing tables without losing data
+def _run_migrations():
+    with engine.connect() as conn:
+        for sql in [
+            "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
+            "ALTER TABLE users ADD COLUMN can_read BOOLEAN NOT NULL DEFAULT 1",
+            "ALTER TABLE users ADD COLUMN can_drag BOOLEAN NOT NULL DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN can_modify BOOLEAN NOT NULL DEFAULT 0",
+        ]:
+            try:
+                conn.execute(text(sql))
+                conn.commit()
+            except Exception:
+                pass  # column already exists
+
+_run_migrations()
 
 app = FastAPI(title="知识平台 API")
 
@@ -19,6 +37,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(modules.router)
 app.include_router(edges.router)
+app.include_router(admin.router)
 
 
 @app.get("/")

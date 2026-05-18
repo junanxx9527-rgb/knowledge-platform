@@ -7,7 +7,7 @@ import { updateModule as apiUpdateModule } from "@/lib/api";
 
 const TYPE_COLOR: Record<string, string> = {
   tool: "bg-blue-100 border-blue-400",
-  skill: "bg-green-100 border-green-400",
+  skill: "bg-amber-100 border-amber-400",
   principle: "bg-purple-100 border-purple-400",
 };
 
@@ -19,7 +19,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 export default memo(function ModuleNode({ data, id }: NodeProps) {
   const router = useRouter();
-  const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate } = useGraphStore();
+  const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate, pushHistory } = useGraphStore();
 
   const isRenaming = renamingId === id;
   const colorClass = TYPE_COLOR[data.module_type] ?? "bg-gray-100 border-gray-400";
@@ -39,8 +39,19 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
     const trimmed = renameVal.trim();
     setRenamingId(null);
     if (!trimmed || trimmed === data.title) return;
+    const prevTitle = data.title;
     await apiUpdateModule(id, { title: trimmed });
     storeUpdate(id, { title: trimmed });
+    pushHistory({
+      undo: async () => {
+        await apiUpdateModule(id, { title: prevTitle });
+        storeUpdate(id, { title: prevTitle });
+      },
+      redo: async () => {
+        await apiUpdateModule(id, { title: trimmed });
+        storeUpdate(id, { title: trimmed });
+      },
+    });
   }
 
   function onRenameKeyDown(e: React.KeyboardEvent) {

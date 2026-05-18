@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { createModule } from "@/lib/api";
+import { createModule, deleteModule } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 
 const TYPES = [
@@ -10,7 +10,8 @@ const TYPES = [
 ];
 
 export default function Toolbar() {
-  const addModule = useGraphStore((s) => s.addModule);
+  const { addModule, removeModule, pushHistory, currentUser } = useGraphStore();
+  if (!currentUser?.can_modify) return null;
   const [title, setTitle] = useState("");
   const [moduleType, setModuleType] = useState("tool");
   const [loading, setLoading] = useState(false);
@@ -26,9 +27,21 @@ export default function Toolbar() {
         pos_x: 80 + Math.random() * 500,
         pos_y: 80 + Math.random() * 300,
       });
-      addModule(res.data);
+      const created = res.data;
+      addModule(created);
       setTitle("");
       setOpen(false);
+
+      pushHistory({
+        undo: async () => {
+          await deleteModule(created.id, true);
+          removeModule(created.id);
+        },
+        redo: async () => {
+          const r = await createModule({ id: created.id, title: created.title, module_type: created.module_type, pos_x: created.pos_x, pos_y: created.pos_y });
+          addModule(r.data);
+        },
+      });
     } finally {
       setLoading(false);
     }

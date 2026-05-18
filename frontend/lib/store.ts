@@ -1,11 +1,29 @@
 import { create } from "zustand";
-import { Module, Edge } from "./api";
+import { Module, Edge, CurrentUser } from "./api";
+
+export interface HistoryEntry {
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+}
+
+const MAX_HISTORY = 60;
 
 interface GraphStore {
   modules: Module[];
   edges: Edge[];
   searchQuery: string;
   renamingId: string | null;
+  currentUser: CurrentUser | null;
+  setCurrentUser: (u: CurrentUser | null) => void;
+
+  // ── History ──────────────────────────────────────────────────────────
+  history: HistoryEntry[];
+  redoStack: HistoryEntry[];
+  pushHistory: (entry: HistoryEntry) => void;
+  popUndo: () => HistoryEntry | undefined;
+  popRedo: () => HistoryEntry | undefined;
+
+  // ── Data mutations ───────────────────────────────────────────────────
   setModules: (modules: Module[]) => void;
   setEdges: (edges: Edge[]) => void;
   setSearchQuery: (q: string) => void;
@@ -13,27 +31,58 @@ interface GraphStore {
   addModule: (m: Module) => void;
   updateModule: (id: string, data: Partial<Module>) => void;
   removeModule: (id: string) => void;
+  /** Remove only this node; children get reparented to newParentId (null = root). */
+  orphanModule: (id: string, newParentId: string | null) => void;
   addEdge: (e: Edge) => void;
   removeEdge: (id: string) => void;
 }
 
-export const useGraphStore = create<GraphStore>((set) => ({
+export const useGraphStore = create<GraphStore>((set, get) => ({
   modules: [],
   edges: [],
   searchQuery: "",
   renamingId: null,
+  currentUser: null,
+  setCurrentUser: (currentUser) => set({ currentUser }),
+  history: [],
+  redoStack: [],
+
+  pushHistory: (entry) =>
+    set((s) => ({
+      history: [...s.history.slice(-(MAX_HISTORY - 1)), entry],
+      redoStack: [], // new action clears redo stack
+    })),
+
+  popUndo: () => {
+    const { history, redoStack } = get();
+    if (history.length === 0) return undefined;
+    const entry = history[history.length - 1];
+    set({ history: history.slice(0, -1), redoStack: [...redoStack, entry] });
+    return entry;
+  },
+
+  popRedo: () => {
+    const { history, redoStack } = get();
+    if (redoStack.length === 0) return undefined;
+    const entry = redoStack[redoStack.length - 1];
+    set({ redoStack: redoStack.slice(0, -1), history: [...history, entry] });
+    return entry;
+  },
+
   setModules: (modules) => set({ modules }),
   setEdges: (edges) => set({ edges }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setRenamingId: (renamingId) => set({ renamingId }),
+
   addModule: (m) => set((s) => ({ modules: [...s.modules, m] })),
+
   updateModule: (id, data) =>
     set((s) => ({
       modules: s.modules.map((m) => (m.id === id ? { ...m, ...data } : m)),
     })),
+
   removeModule: (id) =>
     set((s) => {
-      // Collect all descendants recursively
       const toRemove = new Set<string>([id]);
       let changed = true;
       while (changed) {
@@ -52,7 +101,17 @@ export const useGraphStore = create<GraphStore>((set) => ({
         ),
       };
     }),
+
+  orphanModule: (id, newParentId) =>
+    set((s) => ({
+      modules: s.modules
+        .filter((m) => m.id !== id)
+        .map((m) => (m.parent_id === id ? { ...m, parent_id: newParentId } : m)),
+      edges: s.edges.filter((e) => e.source_id !== id && e.target_id !== id),
+    })),
+
   addEdge: (e) => set((s) => ({ edges: [...s.edges, e] })),
+
   removeEdge: (id) =>
     set((s) => ({ edges: s.edges.filter((e) => e.id !== id) })),
 }));

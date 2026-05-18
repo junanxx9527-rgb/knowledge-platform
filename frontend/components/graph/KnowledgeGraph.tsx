@@ -24,7 +24,7 @@ import {
   createModule,
   deleteModule,
 } from "@/lib/api";
-import type { Module } from "@/lib/api";
+import type { Module, Edge } from "@/lib/api";
 
 const nodeTypes = { module: ModuleNode };
 
@@ -32,7 +32,6 @@ const LEAF_W = 180;
 const LEAF_H = 70;
 const GROUP_PAD = 60;
 
-// Ensure parent nodes appear before their children in the array
 function topoSort(modules: Module[]): Module[] {
   const result: Module[] = [];
   const visited = new Set<string>();
@@ -49,7 +48,6 @@ function topoSort(modules: Module[]): Module[] {
   return result;
 }
 
-// Returns true if ancestorId is somewhere in nodeId's parent chain
 function isAncestor(ancestorId: string, nodeId: string, nodes: Node[]): boolean {
   let cur = nodes.find((n) => n.id === nodeId);
   while (cur?.parentNode) {
@@ -57,6 +55,40 @@ function isAncestor(ancestorId: string, nodeId: string, nodes: Node[]): boolean 
     cur = nodes.find((n) => n.id === cur!.parentNode);
   }
   return false;
+}
+
+function getAbsolutePosition(nodeId: string, allNodes: Node[]): { x: number; y: number } {
+  const node = allNodes.find((n) => n.id === nodeId);
+  if (!node) return { x: 0, y: 0 };
+  if (!node.parentNode) return { ...node.position };
+  const parent = getAbsolutePosition(node.parentNode, allNodes);
+  return { x: parent.x + node.position.x, y: parent.y + node.position.y };
+}
+
+function getDepth(nodeId: string, allNodes: Node[]): number {
+  let depth = 0;
+  let cur = allNodes.find((n) => n.id === nodeId);
+  while (cur?.parentNode) {
+    depth++;
+    cur = allNodes.find((n) => n.id === cur!.parentNode);
+  }
+  return depth;
+}
+
+/** Collect all descendant IDs (inclusive) */
+function collectDescendants(rootId: string, modules: Module[]): Set<string> {
+  const ids = new Set<string>([rootId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    modules.forEach((m) => {
+      if (m.parent_id && ids.has(m.parent_id) && !ids.has(m.id)) {
+        ids.add(m.id);
+        changed = true;
+      }
+    });
+  }
+  return ids;
 }
 
 export default function KnowledgeGraph() {
@@ -67,13 +99,20 @@ export default function KnowledgeGraph() {
     removeEdge: storeRemoveEdge,
     updateModule: storeUpdateModule,
     removeModule: storeRemoveModule,
+    orphanModule: storeOrphanModule,
     addModule: storeAddModule,
     setRenamingId,
+    pushHistory,
+    popUndo,
+    popRedo,
+    currentUser,
   } = useGraphStore();
+
+  const canDrag = currentUser?.can_drag ?? false;
+  const canModify = currentUser?.can_modify ?? false;
 
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
 
-  // Context menu state
   const [contextMenu, setContextMenu] = useState<{
     nodeId: string;
     nodeTitle: string;
@@ -81,7 +120,6 @@ export default function KnowledgeGraph() {
     y: number;
   } | null>(null);
 
-  // "Add child" mini-modal state
   const [addingChildTo, setAddingChildTo] = useState<string | null>(null);
   const [newChildTitle, setNewChildTitle] = useState("");
   const addChildRef = useRef<HTMLInputElement>(null);
@@ -95,27 +133,37 @@ export default function KnowledgeGraph() {
       }
     });
 
-    return topoSort(modules).map((m) => {
-      const children = childrenByParent[m.id] ?? [];
-      const isParent = children.length > 0;
-
-      let style: React.CSSProperties | undefined;
-      if (isParent) {
-        const maxChildX = children.length > 0 ? Math.max(...children.map((c) => c.pos_x)) : 0;
-        const maxChildY = children.length > 0 ? Math.max(...children.map((c) => c.pos_y)) : 0;
-        style = {
-          width: Math.max(320, maxChildX + LEAF_W + GROUP_PAD),
-          height: Math.max(220, maxChildY + LEAF_H + GROUP_PAD),
-        };
+    const computedW: Record<string, number> = {};
+    const computedH: Record<string, number> = {};
+    function computeSize(id: string): void {
+      if (computedW[id] !== undefined) return;
+      const children = childrenByParent[id] ?? [];
+      if (children.length === 0) {
+        computedW[id] = LEAF_W;
+        computedH[id] = LEAF_H;
+        return;
       }
+      children.forEach((c) => computeSize(c.id));
+      computedW[id] = Math.max(
+        320,
+        Math.max(...children.map((c) => c.pos_x + computedW[c.id])) + GROUP_PAD
+      );
+      computedH[id] = Math.max(
+        220,
+        Math.max(...children.map((c) => c.pos_y + computedH[c.id])) + GROUP_PAD
+      );
+    }
+    modules.forEach((m) => computeSize(m.id));
 
+    return topoSort(modules).map((m) => {
+      const isParent = (childrenByParent[m.id] ?? []).length > 0;
       return {
         id: m.id,
         type: "module" as const,
         position: { x: m.pos_x, y: m.pos_y },
         ...(m.parent_id ? { parentNode: m.parent_id } : {}),
         data: { title: m.title, module_type: m.module_type, isParent },
-        style,
+        style: isParent ? { width: computedW[m.id], height: computedH[m.id] } : undefined,
         zIndex: m.parent_id ? 10 : 0,
       };
     });
@@ -131,13 +179,11 @@ export default function KnowledgeGraph() {
   const [nodes, setNodes, onNodesChange] = useNodesState(buildRfNodes());
   const [edges, setEdges, onEdgesChange] = useEdgesState(rfEdgesComputed);
 
-  // Keep RF state in sync with store
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setNodes(buildRfNodes()); }, [modules]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setEdges(rfEdgesComputed); }, [storeEdges]);
 
-  // Focus "add child" input when modal opens
   useEffect(() => {
     if (addingChildTo) {
       const t = setTimeout(() => addChildRef.current?.focus(), 60);
@@ -145,10 +191,35 @@ export default function KnowledgeGraph() {
     }
   }, [addingChildTo]);
 
+  // ── Ctrl+Z / Ctrl+Shift+Z ────────────────────────────────────────────
+  useEffect(() => {
+    async function onKeyDown(e: KeyboardEvent) {
+      if (!e.ctrlKey) return;
+      if (e.key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        const entry = popUndo();
+        if (entry) await entry.undo();
+      } else if ((e.key === "z" && e.shiftKey) || e.key === "y") {
+        e.preventDefault();
+        const entry = popRedo();
+        if (entry) await entry.redo();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [popUndo, popRedo]);
+
   // ── Drag stop: handle nest / un-nest / save position ─────────────────
   const onNodeDragStop: NodeDragHandler = useCallback(
     async (_, draggedNode) => {
       if (!rfInstance) return;
+      const allNodes = rfInstance.getNodes();
+
+      // Capture pre-drag state from store (before any storeUpdateModule call)
+      const storeMod = modules.find((m) => m.id === draggedNode.id);
+      const prevParentId = storeMod?.parent_id ?? null;
+      const prevPosX = storeMod?.pos_x ?? 0;
+      const prevPosY = storeMod?.pos_y ?? 0;
 
       // ── Case 1: has a parent → maybe un-nest ──────────────────────
       if (draggedNode.parentNode) {
@@ -162,46 +233,92 @@ export default function KnowledgeGraph() {
         const cy = y + LEAF_H / 2;
 
         if (cx < 0 || cy < 0 || cx > pw || cy > ph) {
-          // Dragged outside → un-nest, convert to absolute coords
-          const absX = parentRf.position.x + x;
-          const absY = parentRf.position.y + y;
+          const parentAbs = getAbsolutePosition(draggedNode.parentNode, allNodes);
+          const absX = Math.round(parentAbs.x + x);
+          const absY = Math.round(parentAbs.y + y);
           storeUpdateModule(draggedNode.id, { parent_id: null, pos_x: absX, pos_y: absY });
           await updateModule(draggedNode.id, { parent_id: null });
           await updatePosition(draggedNode.id, absX, absY);
+          pushHistory({
+            undo: async () => {
+              storeUpdateModule(draggedNode.id, { parent_id: prevParentId, pos_x: prevPosX, pos_y: prevPosY });
+              await updateModule(draggedNode.id, { parent_id: prevParentId });
+              await updatePosition(draggedNode.id, prevPosX, prevPosY);
+            },
+            redo: async () => {
+              storeUpdateModule(draggedNode.id, { parent_id: null, pos_x: absX, pos_y: absY });
+              await updateModule(draggedNode.id, { parent_id: null });
+              await updatePosition(draggedNode.id, absX, absY);
+            },
+          });
         } else {
-          storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
-          await updatePosition(draggedNode.id, x, y);
+          if (Math.round(x) !== prevPosX || Math.round(y) !== prevPosY) {
+            storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
+            await updatePosition(draggedNode.id, x, y);
+            pushHistory({
+              undo: async () => {
+                storeUpdateModule(draggedNode.id, { pos_x: prevPosX, pos_y: prevPosY });
+                await updatePosition(draggedNode.id, prevPosX, prevPosY);
+              },
+              redo: async () => {
+                storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
+                await updatePosition(draggedNode.id, x, y);
+              },
+            });
+          }
         }
         return;
       }
 
       // ── Case 2: no parent → check if dropped onto another node ────
-      const allNodes = rfInstance.getNodes();
       const candidates = rfInstance
         .getIntersectingNodes(draggedNode, true)
-        .filter(
-          (n) =>
-            n.id !== draggedNode.id &&
-            !n.parentNode && // only nest into root-level nodes
-            !isAncestor(draggedNode.id, n.id, allNodes)
-        );
+        .filter((n) => n.id !== draggedNode.id && !isAncestor(draggedNode.id, n.id, allNodes));
 
       if (candidates.length > 0) {
-        const newParent = candidates[0];
-        const relX = Math.round(draggedNode.position.x - newParent.position.x);
-        const relY = Math.round(draggedNode.position.y - newParent.position.y);
+        const newParent = candidates.reduce((best, n) =>
+          getDepth(n.id, allNodes) > getDepth(best.id, allNodes) ? n : best
+        );
+        const parentAbs = getAbsolutePosition(newParent.id, allNodes);
+        const relX = Math.round(draggedNode.position.x - parentAbs.x);
+        const relY = Math.round(draggedNode.position.y - parentAbs.y);
         storeUpdateModule(draggedNode.id, { parent_id: newParent.id, pos_x: relX, pos_y: relY });
         await updateModule(draggedNode.id, { parent_id: newParent.id });
         await updatePosition(draggedNode.id, relX, relY);
+        pushHistory({
+          undo: async () => {
+            storeUpdateModule(draggedNode.id, { parent_id: prevParentId, pos_x: prevPosX, pos_y: prevPosY });
+            await updateModule(draggedNode.id, { parent_id: prevParentId });
+            await updatePosition(draggedNode.id, prevPosX, prevPosY);
+          },
+          redo: async () => {
+            storeUpdateModule(draggedNode.id, { parent_id: newParent.id, pos_x: relX, pos_y: relY });
+            await updateModule(draggedNode.id, { parent_id: newParent.id });
+            await updatePosition(draggedNode.id, relX, relY);
+          },
+        });
         return;
       }
 
       // ── Case 3: just save position ─────────────────────────────────
       const { x, y } = draggedNode.position;
-      storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
-      await updatePosition(draggedNode.id, x, y);
+      if (Math.round(x) !== prevPosX || Math.round(y) !== prevPosY) {
+        storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
+        await updatePosition(draggedNode.id, x, y);
+        pushHistory({
+          undo: async () => {
+            storeUpdateModule(draggedNode.id, { pos_x: prevPosX, pos_y: prevPosY });
+            await updatePosition(draggedNode.id, prevPosX, prevPosY);
+          },
+          redo: async () => {
+            storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
+            await updatePosition(draggedNode.id, x, y);
+          },
+        });
+      }
     },
-    [rfInstance, storeUpdateModule]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rfInstance, storeUpdateModule, modules, pushHistory]
   );
 
   // ── Connect (draw dependency edge) ───────────────────────────────────
@@ -210,34 +327,111 @@ export default function KnowledgeGraph() {
       if (!connection.source || !connection.target) return;
       try {
         const res = await createEdge(connection.source, connection.target);
-        storeAddEdge(res.data);
+        const newEdge = res.data;
+        storeAddEdge(newEdge);
+        pushHistory({
+          undo: async () => {
+            await deleteEdge(newEdge.id);
+            storeRemoveEdge(newEdge.id);
+          },
+          redo: async () => {
+            const r = await createEdge(newEdge.source_id, newEdge.target_id, newEdge.id);
+            storeAddEdge(r.data);
+          },
+        });
       } catch {}
     },
-    [storeAddEdge]
+    [storeAddEdge, storeRemoveEdge, pushHistory]
   );
 
   // ── Double-click edge → delete ────────────────────────────────────────
   const onEdgeDoubleClick: EdgeMouseHandler = useCallback(
     async (_, edge) => {
       if (!confirm("删除这条连线？")) return;
+      const deletedEdge = storeEdges.find((e) => e.id === edge.id);
       await deleteEdge(edge.id);
       storeRemoveEdge(edge.id);
+      if (deletedEdge) {
+        pushHistory({
+          undo: async () => {
+            const r = await createEdge(deletedEdge.source_id, deletedEdge.target_id, deletedEdge.id);
+            storeAddEdge(r.data);
+          },
+          redo: async () => {
+            await deleteEdge(deletedEdge.id);
+            storeRemoveEdge(deletedEdge.id);
+          },
+        });
+      }
     },
-    [storeRemoveEdge]
+    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory]
   );
 
-  // ── Right-click node → context menu ──────────────────────────────────
   const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
     e.preventDefault();
     setContextMenu({ nodeId: node.id, nodeTitle: node.data.title, x: e.clientX, y: e.clientY });
   }, []);
 
   // ── Context menu actions ──────────────────────────────────────────────
-  async function handleDelete(nodeId: string, nodeTitle: string) {
+  async function handleDeleteCascade(nodeId: string, nodeTitle: string) {
     setContextMenu(null);
-    if (!confirm(`删除模块「${nodeTitle}」？含所有子模块，无法恢复。`)) return;
-    await deleteModule(nodeId);
+    if (!confirm(`删除模块「${nodeTitle}」及其所有子模块？无法恢复。`)) return;
+
+    // Capture subtree and connected edges before deletion
+    const toDelete = collectDescendants(nodeId, modules);
+    const deletedModules = topoSort(modules.filter((m) => toDelete.has(m.id)));
+    const deletedEdges = storeEdges.filter(
+      (e) => toDelete.has(e.source_id) || toDelete.has(e.target_id)
+    );
+
+    await deleteModule(nodeId, true);
     storeRemoveModule(nodeId);
+
+    pushHistory({
+      undo: async () => {
+        for (const m of deletedModules) {
+          await createModule({ id: m.id, title: m.title, module_type: m.module_type, parent_id: m.parent_id, pos_x: m.pos_x, pos_y: m.pos_y });
+          storeAddModule(m);
+        }
+        for (const e of deletedEdges) {
+          const r = await createEdge(e.source_id, e.target_id, e.id);
+          storeAddEdge(r.data);
+        }
+      },
+      redo: async () => {
+        await deleteModule(nodeId, true);
+        storeRemoveModule(nodeId);
+      },
+    });
+  }
+
+  async function handleDeleteSelf(nodeId: string, nodeTitle: string) {
+    setContextMenu(null);
+    const mod = modules.find((m) => m.id === nodeId);
+    if (!confirm(`只删除「${nodeTitle}」本身？其子模块将保留并上移一级。`)) return;
+
+    const orphanedChildren = modules.filter((m) => m.parent_id === nodeId);
+    const newParentId = mod?.parent_id ?? null;
+
+    await deleteModule(nodeId, false);
+    storeOrphanModule(nodeId, newParentId);
+
+    if (mod) {
+      pushHistory({
+        undo: async () => {
+          await createModule({ id: mod.id, title: mod.title, module_type: mod.module_type, parent_id: mod.parent_id, pos_x: mod.pos_x, pos_y: mod.pos_y });
+          storeAddModule(mod);
+          for (const child of orphanedChildren) {
+            await updateModule(child.id, { parent_id: nodeId });
+            storeUpdateModule(child.id, { parent_id: nodeId });
+          }
+        },
+        redo: async () => {
+          await deleteModule(nodeId, false);
+          storeOrphanModule(nodeId, newParentId);
+        },
+      });
+    }
   }
 
   function handleAddChild(nodeId: string) {
@@ -260,9 +454,21 @@ export default function KnowledgeGraph() {
       pos_x: 20,
       pos_y: 90,
     });
-    storeAddModule(res.data);
+    const created = res.data;
+    storeAddModule(created);
     setAddingChildTo(null);
     setNewChildTitle("");
+
+    pushHistory({
+      undo: async () => {
+        await deleteModule(created.id, true);
+        storeRemoveModule(created.id);
+      },
+      redo: async () => {
+        const r = await createModule({ id: created.id, title: created.title, module_type: created.module_type, parent_id: created.parent_id, pos_x: created.pos_x, pos_y: created.pos_y });
+        storeAddModule(r.data);
+      },
+    });
   }
 
   // ── Render ────────────────────────────────────────────────────────────
@@ -274,12 +480,14 @@ export default function KnowledgeGraph() {
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onNodeDragStop={onNodeDragStop}
-        onEdgeDoubleClick={onEdgeDoubleClick}
-        onNodeContextMenu={onNodeContextMenu}
+        onConnect={canModify ? onConnect : undefined}
+        onNodeDragStop={canDrag || canModify ? onNodeDragStop : undefined}
+        onEdgeDoubleClick={canModify ? onEdgeDoubleClick : undefined}
+        onNodeContextMenu={canModify ? onNodeContextMenu : undefined}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
         onInit={setRfInstance}
+        nodesDraggable={canDrag || canModify}
+        nodesConnectable={canModify}
         fitView
         deleteKeyCode={null}
       >
@@ -289,25 +497,24 @@ export default function KnowledgeGraph() {
           nodeColor={(n) => {
             const t = n.data?.module_type;
             if (t === "tool") return "#bfdbfe";
-            if (t === "skill") return "#bbf7d0";
+            if (t === "skill") return "#fde68a";
             if (t === "principle") return "#e9d5ff";
             return "#e5e7eb";
           }}
         />
       </ReactFlow>
 
-      {/* Right-click context menu */}
       {contextMenu && (
         <ContextMenu
           {...contextMenu}
           onClose={() => setContextMenu(null)}
-          onDelete={() => handleDelete(contextMenu.nodeId, contextMenu.nodeTitle)}
+          onDeleteSelf={() => handleDeleteSelf(contextMenu.nodeId, contextMenu.nodeTitle)}
+          onDeleteCascade={() => handleDeleteCascade(contextMenu.nodeId, contextMenu.nodeTitle)}
           onAddChild={() => handleAddChild(contextMenu.nodeId)}
           onRename={() => handleRename(contextMenu.nodeId)}
         />
       )}
 
-      {/* Add child modal */}
       {addingChildTo && (
         <div
           className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20"

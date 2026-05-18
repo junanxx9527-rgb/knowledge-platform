@@ -12,13 +12,31 @@ api.interceptors.request.use((config) => {
 });
 
 // ---- Auth ----
+export interface CurrentUser {
+  id: string;
+  email: string;
+  role: "admin" | "user";
+  can_read: boolean;
+  can_drag: boolean;
+  can_modify: boolean;
+  created_at: string;
+}
+
 export const register = (email: string, password: string) =>
   api.post<{ access_token: string }>("/auth/register", { email, password });
 
 export const login = (email: string, password: string) =>
   api.post<{ access_token: string }>("/auth/login", { email, password });
 
-export const getMe = () => api.get("/auth/me");
+export const getMe = () => api.get<CurrentUser>("/auth/me");
+
+// ---- Admin ----
+export const listUsers = () => api.get<CurrentUser[]>("/admin/users");
+
+export const updateUserPermissions = (
+  userId: string,
+  data: Partial<Pick<CurrentUser, "can_read" | "can_drag" | "can_modify" | "role">>
+) => api.patch<CurrentUser>(`/admin/users/${userId}/permissions`, data);
 
 // ---- Modules ----
 export interface Module {
@@ -41,6 +59,7 @@ export interface Module {
 export const listModules = () => api.get<Module[]>("/modules");
 
 export const createModule = (data: {
+  id?: string;
   title: string;
   module_type?: string;
   level?: number;
@@ -60,7 +79,8 @@ export const updateContent = (id: string, content: unknown) =>
 export const updatePosition = (id: string, pos_x: number, pos_y: number) =>
   api.put<Module>(`/modules/${id}/position`, { pos_x, pos_y });
 
-export const deleteModule = (id: string) => api.delete(`/modules/${id}`);
+export const deleteModule = (id: string, cascade = true) =>
+  api.delete(`/modules/${id}?cascade=${cascade}`);
 
 // ---- Edges ----
 export interface Edge {
@@ -72,7 +92,7 @@ export interface Edge {
 
 export const listEdges = () => api.get<Edge[]>("/edges");
 
-export const createEdge = (source_id: string, target_id: string) =>
-  api.post<Edge>("/edges", { source_id, target_id });
+export const createEdge = (source_id: string, target_id: string, id?: string) =>
+  api.post<Edge>("/edges", { source_id, target_id, ...(id ? { id } : {}) });
 
 export const deleteEdge = (id: string) => api.delete(`/edges/${id}`);

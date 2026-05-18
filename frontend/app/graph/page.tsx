@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import Toolbar from "@/components/graph/Toolbar";
-import { listModules, listEdges } from "@/lib/api";
+import { listModules, listEdges, getMe } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 
 const KnowledgeGraph = dynamic(() => import("@/components/graph/KnowledgeGraph"), { ssr: false });
 
 export default function GraphPage() {
   const router = useRouter();
-  const { setModules, setEdges, searchQuery, setSearchQuery } = useGraphStore();
+  const { setModules, setEdges, searchQuery, setSearchQuery, currentUser, setCurrentUser } = useGraphStore();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,9 +20,10 @@ export default function GraphPage() {
     }
     async function load() {
       try {
-        const [modRes, edgeRes] = await Promise.all([listModules(), listEdges()]);
+        const [modRes, edgeRes, meRes] = await Promise.all([listModules(), listEdges(), getMe()]);
         setModules(modRes.data);
         setEdges(edgeRes.data);
+        setCurrentUser(meRes.data);
       } catch {
         router.push("/");
       } finally {
@@ -30,7 +31,7 @@ export default function GraphPage() {
       }
     }
     load();
-  }, [router, setModules, setEdges]);
+  }, [router, setModules, setEdges, setCurrentUser]);
 
   if (loading) {
     return (
@@ -75,9 +76,25 @@ export default function GraphPage() {
           双击节点编辑 · 右键节点操作 · 拖入另一节点建立层级 · 拖出解除层级
         </span>
 
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-3">
+          {currentUser?.role === "admin" && (
+            <button
+              onClick={() => router.push("/admin")}
+              className="text-xs text-blue-500 hover:text-blue-700 font-medium"
+            >
+              管理后台
+            </button>
+          )}
+          {currentUser && (
+            <span className="text-xs text-gray-400 hidden md:block">
+              {currentUser.email}
+              {currentUser.role === "admin" && (
+                <span className="ml-1 px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded text-[10px] font-medium">管理员</span>
+              )}
+            </span>
+          )}
           <button
-            onClick={() => { localStorage.removeItem("token"); router.push("/"); }}
+            onClick={() => { localStorage.removeItem("token"); setCurrentUser(null); router.push("/"); }}
             className="text-xs text-gray-400 hover:text-gray-600"
           >
             退出

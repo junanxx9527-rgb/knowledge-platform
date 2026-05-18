@@ -7,12 +7,19 @@ from ..database import get_db
 router = APIRouter(prefix="/edges", tags=["edges"])
 
 
+def _require_modify(user: models.User):
+    from fastapi import HTTPException
+    if not user.can_modify:
+        raise HTTPException(status_code=403, detail="需要修改权限")
+
+
 @router.post("", response_model=schemas.EdgeOut)
 def create_edge(
     body: schemas.EdgeCreate,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    _require_modify(current_user)
     # 检查两个模块都存在
     for mid in [body.source_id, body.target_id]:
         if not db.query(models.Module).filter(models.Module.id == mid).first():
@@ -26,7 +33,9 @@ def create_edge(
     if existing:
         return existing
 
-    edge = models.ModuleEdge(source_id=body.source_id, target_id=body.target_id)
+    from ..models import new_uuid
+    edge_id = body.id if body.id else new_uuid()
+    edge = models.ModuleEdge(id=edge_id, source_id=body.source_id, target_id=body.target_id)
     db.add(edge)
     db.commit()
     db.refresh(edge)
@@ -38,13 +47,7 @@ def list_edges(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    # 只返回当前用户的模块之间的边
-    user_module_ids = [
-        m.id for m in db.query(models.Module.id).filter(models.Module.created_by == current_user.id)
-    ]
-    return db.query(models.ModuleEdge).filter(
-        models.ModuleEdge.source_id.in_(user_module_ids)
-    ).all()
+    return db.query(models.ModuleEdge).all()
 
 
 @router.delete("/{edge_id}")
@@ -53,6 +56,7 @@ def delete_edge(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    _require_modify(current_user)
     edge = db.query(models.ModuleEdge).filter(models.ModuleEdge.id == edge_id).first()
     if not edge:
         raise HTTPException(status_code=404, detail="连线不存在")
