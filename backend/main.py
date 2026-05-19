@@ -13,6 +13,8 @@ def _run_migrations():
         for sql in [
             "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
             "ALTER TABLE users ADD COLUMN balance REAL NOT NULL DEFAULT 0",
+            "ALTER TABLE iteration_requests ADD COLUMN deposit_paid REAL NOT NULL DEFAULT 0",
+            "ALTER TABLE iteration_requests ADD COLUMN deposit_refunded INTEGER NOT NULL DEFAULT 0",
         ]:
             try:
                 conn.execute(text(sql))

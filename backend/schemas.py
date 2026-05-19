@@ -128,6 +128,7 @@ class RewardConfig(BaseModel):
     """全局奖励配置：发布 / 迭代模块的奖金金额（当前为统一值）。"""
     publish_reward: float = Field(default=0.0, ge=0, description="发布一个模块的奖励金额")
     iterate_reward: float = Field(default=0.0, ge=0, description="迭代一次模块的奖励金额")
+    iterate_deposit: float = Field(default=0.0, ge=0, description="发起一次迭代申请需冻结的押金/保证金")
 
 
 # ---- Iteration ----
@@ -141,8 +142,9 @@ class IterationCreate(BaseModel):
 
 class IterationReview(BaseModel):
     """管理员审核一条迭代申请。"""
-    action: str                       # "approve" | "reject"
-    review_note: str | None = None    # 审核备注 / 驳回理由（可选）
+    action: str                        # "approve" | "reject"
+    review_note: str | None = None     # 审核备注 / 驳回理由（可选）
+    refund_deposit: bool = True        # 仅 reject 时有意义：是否退还押金（False=没收）
 
 
 class IterationOut(BaseModel):
@@ -156,5 +158,12 @@ class IterationOut(BaseModel):
     status: str                       # pending | approved | rejected
     review_note: str | None
     reward_paid: float
+    deposit_paid: float
+    deposit_refunded: bool
     created_at: datetime
     reviewed_at: datetime | None
+
+
+class IterationConfig(BaseModel):
+    """迭代相关的全局配置，供发起申请前的客户端读取。"""
+    deposit: float = 0.0              # 发起迭代需冻结的押金金额

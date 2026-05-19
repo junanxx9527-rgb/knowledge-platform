@@ -40,6 +40,7 @@ export const grantBalance = (userId: string, amount: number) =>
 export interface RewardConfig {
   publish_reward: number;
   iterate_reward: number;
+  iterate_deposit: number;
 }
 
 export const getRewards = () => api.get<RewardConfig>("/admin/rewards");
@@ -122,6 +123,8 @@ export interface IterationRequest {
   status: "pending" | "approved" | "rejected";
   review_note: string | null;
   reward_paid: number;
+  deposit_paid: number;
+  deposit_refunded: boolean;
   created_at: string;
   reviewed_at: string | null;
 }
@@ -137,11 +140,14 @@ export const listMyIterations = () =>
 
 export const listIterations = () => api.get<IterationRequest[]>("/iterations");
 
+export const getIterationConfig = () =>
+  api.get<{ deposit: number }>("/iterations/config");
+
 export const reviewIteration = (
   id: string,
   action: "approve" | "reject",
-  review_note?: string,
-) => api.post<IterationRequest>(`/iterations/${id}/review`, { action, review_note });
+  opts?: { review_note?: string; refund_deposit?: boolean },
+) => api.post<IterationRequest>(`/iterations/${id}/review`, { action, ...opts });
 
 // ---- Edges ----
 export interface Edge {

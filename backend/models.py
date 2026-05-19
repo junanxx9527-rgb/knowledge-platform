@@ -100,5 +100,7 @@ class IterationRequest(Base):
     status: Mapped[str] = mapped_column(String, default="pending")       # pending | approved | rejected
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True) # 管理员审核备注（驳回理由，可选）
     reward_paid: Mapped[float] = mapped_column(Float, default=0.0)       # 通过时实际发放的奖励金额
+    deposit_paid: Mapped[float] = mapped_column(Float, default=0.0)      # 提交时冻结的押金金额
+    deposit_refunded: Mapped[bool] = mapped_column(Boolean, default=False)  # 押金是否已退还（驳回没收时为 False）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

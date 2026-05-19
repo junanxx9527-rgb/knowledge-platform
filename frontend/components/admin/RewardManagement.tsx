@@ -7,6 +7,7 @@ import { getRewards, updateRewards } from "@/lib/api";
 export default function RewardManagement() {
   const [publish, setPublish] = useState("");
   const [iterate, setIterate] = useState("");
+  const [deposit, setDeposit] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState("");
@@ -16,6 +17,7 @@ export default function RewardManagement() {
       .then((r) => {
         setPublish(String(r.data.publish_reward));
         setIterate(String(r.data.iterate_reward));
+        setDeposit(String(r.data.iterate_deposit));
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -27,9 +29,11 @@ export default function RewardManagement() {
       const r = await updateRewards({
         publish_reward: Math.max(0, parseFloat(publish) || 0),
         iterate_reward: Math.max(0, parseFloat(iterate) || 0),
+        iterate_deposit: Math.max(0, parseFloat(deposit) || 0),
       });
       setPublish(String(r.data.publish_reward));
       setIterate(String(r.data.iterate_reward));
+      setDeposit(String(r.data.iterate_deposit));
       setSavedAt(new Date().toLocaleTimeString());
     } finally {
       setSaving(false);
@@ -81,6 +85,27 @@ export default function RewardManagement() {
               step="0.01"
               value={iterate}
               onChange={(e) => setIterate(e.target.value)}
+              className="w-28 border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-300"
+            />
+          </div>
+        </div>
+
+        {/* 迭代押金 / 保证金 */}
+        <div className="flex items-center justify-between px-5 py-4">
+          <div>
+            <div className="font-medium text-gray-800 text-sm">迭代押金（保证金）</div>
+            <div className="text-xs text-gray-400 mt-0.5">
+              发起迭代申请时从钱包冻结的金额，防止恶意提交；通过后退还，驳回时由管理员决定退还或没收。0 = 不收押金
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="text-sm text-gray-400">¥</span>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={deposit}
+              onChange={(e) => setDeposit(e.target.value)}
               className="w-28 border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-300"
             />
           </div>

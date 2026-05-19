@@ -12,6 +12,15 @@ function fmt(t: string | null): string {
   return t ? new Date(t).toLocaleString() : "—";
 }
 
+/** 一条申请的押金状态行（无押金时返回 null）。 */
+function depositLine(it: IterationRequest): { text: string; cls: string } | null {
+  if (!it.deposit_paid) return null;
+  const amt = `押金 ¥${it.deposit_paid.toFixed(2)}`;
+  if (it.status === "pending") return { text: `${amt}已冻结`, cls: "text-gray-400" };
+  if (it.deposit_refunded) return { text: `${amt}已退还`, cls: "text-emerald-600" };
+  return { text: `${amt}已没收`, cls: "text-red-500" };
+}
+
 /** 顶栏入口：用户查看自己提交过的模块迭代申请及其审核状态。 */
 export default function MyIterationsButton() {
   const [open, setOpen] = useState(false);
@@ -75,6 +84,10 @@ export default function MyIterationsButton() {
                         </div>
                         <div className="text-xs text-gray-500 line-clamp-2 mb-1">{it.intro}</div>
                         <div className="text-[11px] text-gray-400">提交于 {fmt(it.created_at)}</div>
+                        {(() => {
+                          const d = depositLine(it);
+                          return d ? <div className={`text-[11px] mt-0.5 ${d.cls}`}>{d.text}</div> : null;
+                        })()}
                         {it.status === "approved" && it.reward_paid > 0 && (
                           <div className="text-[11px] text-amber-600 mt-0.5">
                             已发放迭代奖励 ¥{it.reward_paid.toFixed(2)}

@@ -61,9 +61,10 @@ def grant_balance(
 
 # ---- 奖励配置 ----
 
-# 奖励金额在 settings 表中的键名
+# 奖励 / 押金金额在 settings 表中的键名
 KEY_PUBLISH_REWARD = "reward_publish"
 KEY_ITERATE_REWARD = "reward_iterate"
+KEY_ITERATE_DEPOSIT = "iterate_deposit"
 
 
 def _get_setting(db: Session, key: str, default: str = "") -> str:
@@ -95,6 +96,7 @@ def get_rewards(
     return schemas.RewardConfig(
         publish_reward=_to_float(_get_setting(db, KEY_PUBLISH_REWARD, "0")),
         iterate_reward=_to_float(_get_setting(db, KEY_ITERATE_REWARD, "0")),
+        iterate_deposit=_to_float(_get_setting(db, KEY_ITERATE_DEPOSIT, "0")),
     )
 
 
@@ -107,5 +109,6 @@ def update_rewards(
     """保存全局奖励配置。当前仅存数值，实际发放逻辑待用户投稿功能上线后接入。"""
     _set_setting(db, KEY_PUBLISH_REWARD, str(body.publish_reward))
     _set_setting(db, KEY_ITERATE_REWARD, str(body.iterate_reward))
+    _set_setting(db, KEY_ITERATE_DEPOSIT, str(body.iterate_deposit))
     db.commit()
     return body

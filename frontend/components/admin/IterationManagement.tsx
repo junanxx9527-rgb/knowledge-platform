@@ -23,12 +23,25 @@ function fmt(t: string | null): string {
   return t ? new Date(t).toLocaleString() : "—";
 }
 
+/** 一条申请的押金状态文案。 */
+function depositText(it: IterationRequest): string {
+  if (!it.deposit_paid) return "无押金";
+  const amt = `¥${it.deposit_paid.toFixed(2)}`;
+  if (it.status === "pending") return `${amt}（已冻结）`;
+  return it.deposit_refunded ? `${amt}（已退还）` : `${amt}（已没收）`;
+}
+
 /** 迭代管理：管理员查看用户提交的模块迭代申请，并选择通过 / 驳回。 */
 export default function IterationManagement() {
   const [items, setItems] = useState<IterationRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<IterationRequest | null>(null); // 当前查看/审核的申请
   const [busy, setBusy] = useState(false);
+
+  // 驳回子表单状态
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectNote, setRejectNote] = useState("");
+  const [rejectRefund, setRejectRefund] = useState(true);
 
   function load() {
     setLoading(true);
@@ -40,17 +53,35 @@ export default function IterationManagement() {
 
   useEffect(load, []);
 
-  async function review(action: "approve" | "reject") {
+  function openReview(it: IterationRequest) {
+    setActive(it);
+    setRejecting(false);
+    setRejectNote("");
+    setRejectRefund(true);
+  }
+
+  async function approve() {
     if (!active) return;
-    let note: string | undefined;
-    if (action === "reject") {
-      const input = window.prompt("驳回理由（可选，可留空直接确定）：");
-      if (input === null) return; // 用户取消
-      note = input.trim() || undefined;
-    }
     setBusy(true);
     try {
-      await reviewIteration(active.id, action, note);
+      await reviewIteration(active.id, "approve");
+      setActive(null);
+      load();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmReject() {
+    if (!active) return;
+    setBusy(true);
+    try {
+      await reviewIteration(active.id, "reject", {
+        review_note: rejectNote.trim() || undefined,
+        refund_deposit: rejectRefund,
+      });
       setActive(null);
       load();
     } catch (e) {
@@ -71,7 +102,7 @@ export default function IterationManagement() {
       <h2 className="text-lg font-semibold text-gray-800 mb-1">迭代管理</h2>
       <p className="text-sm text-gray-500 mb-6">
         用户提交的模块迭代申请共 {items.length} 条，其中 {pendingCount} 条待审核。
-        通过后将用申请内容替换模块、并按「奖励管理」中的迭代奖励金额计入申请人钱包。
+        通过后将用申请内容替换模块、退还押金并发放迭代奖励；驳回时可选择退还或没收押金。
       </p>
 
       {items.length === 0 ? (
@@ -105,7 +136,7 @@ export default function IterationManagement() {
                     <td className="px-4 py-3 text-gray-500 text-xs">{fmt(it.created_at)}</td>
                     <td className="px-5 py-3 text-right">
                       <button
-                        onClick={() => setActive(it)}
+                        onClick={() => openReview(it)}
                         className="px-2.5 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200"
                       >
                         {it.status === "pending" ? "审核" : "查看"}
@@ -148,6 +179,7 @@ export default function IterationManagement() {
                     {(STATUS[active.status] ?? STATUS.pending).label}
                   </span>
                 </span>
+                <span>押金：<span className="text-gray-700">{depositText(active)}</span></span>
                 {active.status !== "pending" && (
                   <span>处理时间：{fmt(active.reviewed_at)}</span>
                 )}
@@ -177,34 +209,100 @@ export default function IterationManagement() {
                   <ModuleEditor key={active.id} content={active.content} readOnly />
                 </div>
               </div>
+
+              {/* 驳回子表单 */}
+              {rejecting && (
+                <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-3">
+                  <div className="text-sm font-medium text-gray-700">驳回这条申请</div>
+                  <div>
+                    <label className="text-xs text-gray-500 block mb-1">驳回理由（可选，将展示给申请人）</label>
+                    <textarea
+                      value={rejectNote}
+                      onChange={(e) => setRejectNote(e.target.value)}
+                      rows={2}
+                      placeholder="例如：内容与原模块差异不大 / 存在明显错误…"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
+                    />
+                  </div>
+                  {active.deposit_paid > 0 && (
+                    <div>
+                      <label className="text-xs text-gray-500 block mb-1">押金处理</label>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setRejectRefund(true)}
+                          className={`flex-1 rounded-lg py-1.5 text-sm font-medium border transition-colors ${
+                            rejectRefund
+                              ? "bg-blue-500 text-white border-blue-500"
+                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50"
+                          }`}
+                        >
+                          退还押金 ¥{active.deposit_paid.toFixed(2)}
+                        </button>
+                        <button
+                          onClick={() => setRejectRefund(false)}
+                          className={`flex-1 rounded-lg py-1.5 text-sm font-medium border transition-colors ${
+                            !rejectRefund
+                              ? "bg-red-500 text-white border-red-500"
+                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50"
+                          }`}
+                        >
+                          没收押金 ¥{active.deposit_paid.toFixed(2)}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-gray-400 mt-1">
+                        {rejectRefund
+                          ? "善意但质量不足的提交，建议退还押金。"
+                          : "恶意 / 刷量提交，可没收押金作为惩罚。"}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 底部操作 */}
             <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 flex-shrink-0">
-              {active.status === "pending" ? (
-                <>
-                  <button
-                    onClick={() => review("reject")}
-                    disabled={busy}
-                    className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-                  >
-                    驳回
-                  </button>
-                  <button
-                    onClick={() => review("approve")}
-                    disabled={busy}
-                    className="bg-green-600 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-50"
-                  >
-                    {busy ? "处理中…" : "通过并更新模块"}
-                  </button>
-                </>
-              ) : (
+              {active.status !== "pending" ? (
                 <button
                   onClick={() => setActive(null)}
                   className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
                 >
                   关闭
                 </button>
+              ) : rejecting ? (
+                <>
+                  <button
+                    onClick={() => setRejecting(false)}
+                    disabled={busy}
+                    className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 disabled:opacity-50"
+                  >
+                    返回
+                  </button>
+                  <button
+                    onClick={confirmReject}
+                    disabled={busy}
+                    className="bg-red-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-red-600 disabled:opacity-50"
+                  >
+                    {busy ? "处理中…" : "确认驳回"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => setRejecting(true)}
+                    disabled={busy}
+                    className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    驳回
+                  </button>
+                  <button
+                    onClick={approve}
+                    disabled={busy}
+                    className="bg-green-600 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-50"
+                  >
+                    {busy ? "处理中…" : "通过并更新模块"}
+                  </button>
+                </>
               )}
             </div>
           </div>

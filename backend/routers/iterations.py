@@ -5,7 +5,9 @@ from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from .modules import _has_full_access
-from .admin import require_admin, _get_setting, _to_float, KEY_ITERATE_REWARD
+from .admin import (
+    require_admin, _get_setting, _to_float, KEY_ITERATE_REWARD, KEY_ITERATE_DEPOSIT,
+)
 
 router = APIRouter(prefix="/iterations", tags=["iterations"])
 
@@ -22,6 +24,8 @@ def _serialize(req: models.IterationRequest, module_title: str, user_email: str)
         status=req.status,
         review_note=req.review_note,
         reward_paid=req.reward_paid,
+        deposit_paid=req.deposit_paid or 0.0,
+        deposit_refunded=req.deposit_refunded or False,
         created_at=req.created_at,
         reviewed_at=req.reviewed_at,
     )
@@ -54,11 +58,23 @@ def submit_iteration(
     if dup:
         raise HTTPException(status_code=400, detail="你对该模块已有一条待审核的迭代申请")
 
+    # 押金：发起迭代需从钱包冻结一笔保证金，防止恶意/低质刷量提交
+    deposit = _to_float(_get_setting(db, KEY_ITERATE_DEPOSIT, "0"))
+    if deposit > 0 and (current_user.balance or 0) < deposit:
+        raise HTTPException(
+            status_code=400,
+            detail=f"余额不足：发起迭代需冻结 ¥{deposit:.2f} 押金，"
+                   f"当前余额 ¥{(current_user.balance or 0):.2f}",
+        )
+    if deposit > 0:
+        current_user.balance = (current_user.balance or 0) - deposit
+
     req = models.IterationRequest(
         module_id=body.module_id,
         user_id=current_user.id,
         intro=body.intro.strip(),
         content=body.content,
+        deposit_paid=deposit,
     )
     db.add(req)
     db.commit()
@@ -81,6 +97,17 @@ def my_iterations(
         .all()
     )
     return [_serialize(r, title, email) for r, title, email in rows]
+
+
+@router.get("/config", response_model=schemas.IterationConfig)
+def iteration_config(
+    db: Session = Depends(get_db),
+    _user: models.User = Depends(get_current_user),
+):
+    """迭代相关配置（当前为押金金额），供发起申请前的客户端读取。"""
+    return schemas.IterationConfig(
+        deposit=_to_float(_get_setting(db, KEY_ITERATE_DEPOSIT, "0")),
+    )
 
 
 @router.get("", response_model=list[schemas.IterationOut])
@@ -134,15 +161,23 @@ def review_iteration(
         module.content = req.content
         module.version = (module.version or 1) + 1
         module.updated_at = datetime.utcnow()
-        # 发放迭代奖励（金额取奖励管理里的全局配置）
+        # 通过：退还押金 + 发放迭代奖励（金额取奖励管理里的全局配置）
         reward = _to_float(_get_setting(db, KEY_ITERATE_REWARD, "0"))
-        if applicant and reward > 0:
-            applicant.balance = (applicant.balance or 0) + reward
+        if applicant:
+            applicant.balance = (applicant.balance or 0) + (req.deposit_paid or 0) + reward
         req.status = "approved"
         req.reward_paid = reward
+        req.deposit_refunded = True
     else:
+        # 驳回：由管理员决定退还或没收押金
         req.status = "rejected"
         req.reward_paid = 0.0
+        if body.refund_deposit:
+            if applicant and req.deposit_paid:
+                applicant.balance = (applicant.balance or 0) + req.deposit_paid
+            req.deposit_refunded = True
+        else:
+            req.deposit_refunded = False
 
     req.review_note = note
     req.reviewed_at = datetime.utcnow()

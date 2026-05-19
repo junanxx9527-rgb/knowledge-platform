@@ -187,6 +187,19 @@ def update_position(
     return module
 
 
+def _refund_pending_deposits(db: Session, module_id: str):
+    """删除模块前，退还该模块下所有待审迭代申请已冻结的押金，避免误吞用户押金。"""
+    pending = db.query(models.IterationRequest).filter(
+        models.IterationRequest.module_id == module_id,
+        models.IterationRequest.status == "pending",
+        models.IterationRequest.deposit_paid > 0,
+    ).all()
+    for req in pending:
+        applicant = db.query(models.User).filter(models.User.id == req.user_id).first()
+        if applicant:
+            applicant.balance = (applicant.balance or 0) + req.deposit_paid
+
+
 def _cascade_delete(db: Session, module_id: str):
     children = db.query(models.Module).filter(models.Module.parent_id == module_id).all()
     for child in children:
@@ -195,6 +208,7 @@ def _cascade_delete(db: Session, module_id: str):
             (models.ModuleEdge.source_id == child.id) |
             (models.ModuleEdge.target_id == child.id)
         ).delete()
+        _refund_pending_deposits(db, child.id)
         db.query(models.IterationRequest).filter(
             models.IterationRequest.module_id == child.id
         ).delete()
@@ -225,6 +239,7 @@ def delete_module(
         (models.ModuleEdge.source_id == module_id) |
         (models.ModuleEdge.target_id == module_id)
     ).delete()
+    _refund_pending_deposits(db, module_id)
     db.query(models.IterationRequest).filter(
         models.IterationRequest.module_id == module_id
     ).delete()
