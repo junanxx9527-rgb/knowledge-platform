@@ -167,3 +167,13 @@ class IterationOut(BaseModel):
 class IterationConfig(BaseModel):
     """迭代相关的全局配置，供发起申请前的客户端读取。"""
     deposit: float = 0.0              # 发起迭代需冻结的押金金额
+
+
+class IterationBatchDelete(BaseModel):
+    """管理员批量删除迭代记录。"""
+    ids: list[str] = Field(min_length=1, description="要删除的迭代申请 ID 列表")
+
+
+class IterationPendingCount(BaseModel):
+    """待审核迭代申请数量，供后台红点提醒使用。"""
+    count: int = 0

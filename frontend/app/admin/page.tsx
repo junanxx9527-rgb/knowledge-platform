@@ -17,6 +17,8 @@ const SECTIONS = [
 export default function AdminPage() {
   const router = useRouter();
   const setCurrentUser = useGraphStore((s) => s.setCurrentUser);
+  const pendingIterations = useGraphStore((s) => s.pendingIterations);
+  const refreshPendingIterations = useGraphStore((s) => s.refreshPendingIterations);
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState(SECTIONS[0].key);
 
@@ -27,9 +29,10 @@ export default function AdminPage() {
         setCurrentUser(r.data);
         if (r.data.role !== "admin") { router.push("/graph"); return; }
         setReady(true);
+        refreshPendingIterations();
       })
       .catch(() => router.push("/"));
-  }, [router, setCurrentUser]);
+  }, [router, setCurrentUser, refreshPendingIterations]);
 
   if (!ready) {
     return <div className="flex h-screen items-center justify-center text-gray-400">加载中…</div>;
@@ -66,6 +69,11 @@ export default function AdminPage() {
             >
               <span>{s.icon}</span>
               {s.label}
+              {s.key === "iterations" && pendingIterations > 0 && (
+                <span className="ml-auto min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-red-500 text-white rounded-full text-[11px] font-semibold leading-none">
+                  {pendingIterations > 99 ? "99+" : pendingIterations}
+                </span>
+              )}
             </button>
           ))}
         </nav>

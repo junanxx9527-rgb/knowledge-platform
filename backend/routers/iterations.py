@@ -110,6 +110,20 @@ def iteration_config(
     )
 
 
+@router.get("/pending-count", response_model=schemas.IterationPendingCount)
+def pending_count(
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """待审核迭代申请的数量，供管理后台红点提醒使用。"""
+    n = (
+        db.query(models.IterationRequest)
+        .filter(models.IterationRequest.status == "pending")
+        .count()
+    )
+    return schemas.IterationPendingCount(count=n)
+
+
 @router.get("", response_model=list[schemas.IterationOut])
 def list_iterations(
     status: str | None = Query(None, description="按状态筛选：pending / approved / rejected"),
@@ -184,3 +198,42 @@ def review_iteration(
     db.commit()
     db.refresh(req)
     return _serialize(req, module.title, applicant.email if applicant else "")
+
+
+@router.delete("/{iteration_id}")
+def delete_iteration(
+    iteration_id: str,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员删除一条迭代记录。待审核的申请不能删除（须先完成审核，避免漏掉押金处理）。"""
+    req = db.query(models.IterationRequest).filter(
+        models.IterationRequest.id == iteration_id
+    ).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="迭代申请不存在")
+    if req.status == "pending":
+        raise HTTPException(status_code=400, detail="待审核的申请不能删除，请先完成审核")
+    db.delete(req)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/batch-delete")
+def batch_delete_iterations(
+    body: schemas.IterationBatchDelete,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员批量删除迭代记录。若选中项中包含待审核申请，则整批拒绝。"""
+    reqs = db.query(models.IterationRequest).filter(
+        models.IterationRequest.id.in_(body.ids)
+    ).all()
+    if any(r.status == "pending" for r in reqs):
+        raise HTTPException(
+            status_code=400, detail="选中的记录中包含待审核申请，待审核的申请不能删除"
+        )
+    for r in reqs:
+        db.delete(r)
+    db.commit()
+    return {"deleted": len(reqs)}

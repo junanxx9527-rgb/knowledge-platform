@@ -1,9 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { listIterations, reviewIteration, IterationRequest } from "@/lib/api";
+import {
+  listIterations, reviewIteration, deleteIteration, batchDeleteIterations,
+  IterationRequest,
+} from "@/lib/api";
+import { useGraphStore } from "@/lib/store";
 
 const ModuleEditor = dynamic(() => import("@/components/editor/ModuleEditor"), { ssr: false });
+
+// 上次浏览迭代管理时已存在的申请 ID 集，用于标记本次「新到」的记录
+const SEEN_KEY = "kp_iteration_seen_ids";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: "待审核", cls: "bg-amber-100 text-amber-700" },
@@ -31,6 +38,73 @@ function depositText(it: IterationRequest): string {
   return it.deposit_refunded ? `${amt}（已退还）` : `${amt}（已没收）`;
 }
 
+/** 表格行的右键菜单：查看 / 审核 与 删除。 */
+function RowMenu({
+  x, y, it, onClose, onReview, onDelete,
+}: {
+  x: number; y: number; it: IterationRequest;
+  onClose: () => void; onReview: () => void; onDelete: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ x, y });
+  const pending = it.status === "pending";
+
+  // 贴边时回收到视口内
+  useEffect(() => {
+    if (!ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    setPos({
+      x: Math.min(x, window.innerWidth - r.width - 8),
+      y: Math.min(y, window.innerHeight - r.height - 8),
+    });
+  }, [x, y]);
+
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={ref}
+      className="fixed z-[1200] bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[168px] select-none"
+      style={{ left: pos.x, top: pos.y }}
+    >
+      <button
+        onClick={onReview}
+        className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+      >
+        <span className="text-base">{pending ? "📝" : "👁"}</span>
+        {pending ? "审核申请" : "查看详情"}
+      </button>
+      <div className="border-t border-gray-100 my-1" />
+      <button
+        onClick={pending ? undefined : onDelete}
+        disabled={pending}
+        className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+      >
+        <span className="text-base">🗑</span>
+        删除记录
+      </button>
+      {pending && (
+        <div className="px-4 pb-1.5 -mt-0.5 text-[11px] text-gray-400 leading-snug">
+          待审核的申请需先审核
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 迭代管理：管理员查看用户提交的模块迭代申请，并选择通过 / 驳回。 */
 export default function IterationManagement() {
   const [items, setItems] = useState<IterationRequest[]>([]);
@@ -43,21 +117,77 @@ export default function IterationManagement() {
   const [rejectNote, setRejectNote] = useState("");
   const [rejectRefund, setRejectRefund] = useState(true);
 
+  // 批量选择 / 右键菜单 / 新到记录高亮
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [menu, setMenu] = useState<{ x: number; y: number; it: IterationRequest } | null>(null);
+  const [newIds, setNewIds] = useState<Set<string>>(new Set());
+  const initRef = useRef(false); // 「新到」标记只在首次加载时计算一次
+
+  // 批量删除模式：默认关闭，由表头左上角 ⋯ 菜单唤出
+  const [batchMode, setBatchMode] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState(false); // ⋯ 下拉菜单是否展开
+  const headerMenuRef = useRef<HTMLDivElement>(null);
+
+  const refreshPending = useGraphStore((s) => s.refreshPendingIterations);
+
+  // 拉取列表。loading 初值即为 true，故首屏不必再同步置位；
+  // 操作后的重载直接原地刷新，避免整块「加载中…」闪烁。
   function load() {
-    setLoading(true);
     listIterations()
-      .then((r) => setItems(r.data))
+      .then((r) => {
+        setItems(r.data);
+        if (!initRef.current) {
+          initRef.current = true;
+          // 与上次浏览时记录的 ID 集对比，标出本次新到的申请
+          let seen: Set<string> | null = null;
+          try {
+            const raw = localStorage.getItem(SEEN_KEY);
+            if (raw) seen = new Set<string>(JSON.parse(raw));
+          } catch {
+            /* 解析失败按「无历史」处理 */
+          }
+          if (seen) {
+            const s = seen;
+            setNewIds(new Set(r.data.filter((i) => !s.has(i.id)).map((i) => i.id)));
+          }
+          // 把当前所有 ID 作为下次浏览的基线
+          localStorage.setItem(SEEN_KEY, JSON.stringify(r.data.map((i) => i.id)));
+        }
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }
 
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    refreshPending();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ⋯ 下拉菜单：点击别处时收起
+  useEffect(() => {
+    if (!headerMenu) return;
+    function onDown(e: MouseEvent) {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setHeaderMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [headerMenu]);
 
   function openReview(it: IterationRequest) {
     setActive(it);
     setRejecting(false);
     setRejectNote("");
     setRejectRefund(true);
+    // 查看过的记录立即取消「新」高亮
+    setNewIds((prev) => {
+      if (!prev.has(it.id)) return prev;
+      const n = new Set(prev);
+      n.delete(it.id);
+      return n;
+    });
   }
 
   async function approve() {
@@ -67,6 +197,7 @@ export default function IterationManagement() {
       await reviewIteration(active.id, "approve");
       setActive(null);
       load();
+      refreshPending();
     } catch (e) {
       alert(errMsg(e));
     } finally {
@@ -84,6 +215,7 @@ export default function IterationManagement() {
       });
       setActive(null);
       load();
+      refreshPending();
     } catch (e) {
       alert(errMsg(e));
     } finally {
@@ -91,19 +223,86 @@ export default function IterationManagement() {
     }
   }
 
+  /** 退出批量删除模式：关闭模式、清空选择与菜单。 */
+  function exitBatch() {
+    setBatchMode(false);
+    setHeaderMenu(false);
+    setSelected(new Set());
+  }
+
+  /** 删除一条或多条记录（带确认）。 */
+  async function doDelete(ids: string[]) {
+    if (ids.length === 0) return;
+    if (!window.confirm(`确认删除 ${ids.length} 条迭代记录？删除后不可恢复。`)) return;
+    setBusy(true);
+    try {
+      if (ids.length === 1) await deleteIteration(ids[0]);
+      else await batchDeleteIterations(ids);
+      setMenu(null);
+      exitBatch();
+      load();
+      refreshPending();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 可删除（非待审核）的记录，用于全选与批量删除
+  const deletable = items.filter((i) => i.status !== "pending");
+  const allSelected = deletable.length > 0 && deletable.every((i) => selected.has(i.id));
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(deletable.map((i) => i.id)));
+  }
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
   if (loading) {
     return <div className="text-gray-400 text-sm px-6 py-8">加载中…</div>;
   }
 
   const pendingCount = items.filter((i) => i.status === "pending").length;
+  const newCount = items.filter((i) => newIds.has(i.id)).length;
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
       <h2 className="text-lg font-semibold text-gray-800 mb-1">迭代管理</h2>
       <p className="text-sm text-gray-500 mb-6">
-        用户提交的模块迭代申请共 {items.length} 条，其中 {pendingCount} 条待审核。
+        用户提交的模块迭代申请共 {items.length} 条，其中 {pendingCount} 条待审核
+        {newCount > 0 && <span className="text-red-500 font-medium">、{newCount} 条为新到</span>}。
         通过后将用申请内容替换模块、退还押金并发放迭代奖励；驳回时可选择退还或没收押金。
       </p>
+
+      {/* 批量删除工具栏：进入批量模式后常驻 */}
+      {batchMode && (
+        <div className="flex items-center gap-3 mb-3 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5">
+          <span className="text-sm text-blue-700">
+            批量删除模式 · 已选中 <b>{selected.size}</b> 条
+          </span>
+          <button
+            onClick={() => doDelete([...selected])}
+            disabled={busy || selected.size === 0}
+            className="px-3 py-1 rounded-lg bg-red-500 text-white text-xs font-medium hover:bg-red-600 disabled:opacity-50"
+          >
+            {busy ? "删除中…" : "删除选中"}
+          </button>
+          <button
+            onClick={exitBatch}
+            className="ml-auto text-xs text-gray-500 hover:text-gray-700"
+          >
+            退出批量管理
+          </button>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-12 text-center text-sm text-gray-400">
@@ -114,19 +313,94 @@ export default function IterationManagement() {
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="w-12 px-2 py-3 text-center">
+                  {batchMode ? (
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      disabled={deletable.length === 0}
+                      title={deletable.length === 0 ? "没有可删除的记录" : "全选 / 取消全选"}
+                      className="align-middle accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    />
+                  ) : (
+                    <div ref={headerMenuRef} className="relative inline-block">
+                      <button
+                        onClick={() => setHeaderMenu((o) => !o)}
+                        title="批量操作"
+                        className={`w-6 h-6 flex items-center justify-center rounded text-gray-500 hover:bg-gray-200 ${
+                          headerMenu ? "bg-gray-200" : ""
+                        }`}
+                      >
+                        ⋯
+                      </button>
+                      {headerMenu && (
+                        <div className="absolute top-7 left-0 z-[60] bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[140px]">
+                          <button
+                            onClick={() => { setBatchMode(true); setHeaderMenu(false); }}
+                            className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                          >
+                            <span className="text-base">🗑</span>
+                            批量删除记录
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </th>
                 <th className="text-left px-5 py-3 font-medium text-gray-600">模块</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">申请人</th>
                 <th className="text-center px-4 py-3 font-medium text-gray-600">状态</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">提交时间</th>
-                <th className="text-right px-5 py-3 font-medium text-gray-600">操作</th>
               </tr>
             </thead>
             <tbody>
               {items.map((it) => {
                 const st = STATUS[it.status] ?? STATUS.pending;
+                const pending = it.status === "pending";
+                const isNew = newIds.has(it.id);
                 return (
-                  <tr key={it.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
-                    <td className="px-5 py-3 text-gray-800">{it.module_title}</td>
+                  <tr
+                    key={it.id}
+                    onClick={() => {
+                      if (batchMode) {
+                        if (!pending) toggleOne(it.id);
+                      } else {
+                        openReview(it);
+                      }
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setMenu({ x: e.clientX, y: e.clientY, it });
+                    }}
+                    className={`border-b border-gray-100 last:border-0 transition-colors ${
+                      batchMode && pending ? "cursor-default" : "cursor-pointer"
+                    } ${
+                      selected.has(it.id)
+                        ? "bg-blue-50"
+                        : isNew
+                        ? "bg-red-50 hover:bg-red-100"
+                        : "hover:bg-gray-50"
+                    }`}
+                  >
+                    <td
+                      className="w-12 px-2 py-3 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {batchMode && (
+                        <input
+                          type="checkbox"
+                          checked={selected.has(it.id)}
+                          disabled={pending}
+                          onChange={() => toggleOne(it.id)}
+                          title={pending ? "待审核记录不可删除" : ""}
+                          className="align-middle accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+                        />
+                      )}
+                    </td>
+                    <td className={`px-5 py-3 ${isNew ? "text-red-600 font-medium" : "text-gray-800"}`}>
+                      {it.module_title}
+                    </td>
                     <td className="px-4 py-3 text-gray-600">{it.user_email}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${st.cls}`}>
@@ -134,20 +408,38 @@ export default function IterationManagement() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{fmt(it.created_at)}</td>
-                    <td className="px-5 py-3 text-right">
-                      <button
-                        onClick={() => openReview(it)}
-                        className="px-2.5 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200"
-                      >
-                        {it.status === "pending" ? "审核" : "查看"}
-                      </button>
-                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+      )}
+
+      {items.length > 0 && (
+        <p className="text-[11px] text-gray-400 mt-2">
+          提示：点击记录可查看 / 审核，右键可删除单条；表头左上角 ⋯ 进入批量删除（待审核记录需先完成审核才能删除）。
+        </p>
+      )}
+
+      {/* 行右键菜单 */}
+      {menu && (
+        <RowMenu
+          x={menu.x}
+          y={menu.y}
+          it={menu.it}
+          onClose={() => setMenu(null)}
+          onReview={() => {
+            const it = menu.it;
+            setMenu(null);
+            openReview(it);
+          }}
+          onDelete={() => {
+            const id = menu.it.id;
+            setMenu(null);
+            doDelete([id]);
+          }}
+        />
       )}
 
       {/* 审核 / 查看详情弹窗 */}

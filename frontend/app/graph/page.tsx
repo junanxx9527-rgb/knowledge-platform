@@ -12,7 +12,10 @@ const KnowledgeGraph = dynamic(() => import("@/components/graph/KnowledgeGraph")
 
 export default function GraphPage() {
   const router = useRouter();
-  const { setModules, setEdges, searchQuery, setSearchQuery, currentUser, setCurrentUser } = useGraphStore();
+  const {
+    setModules, setEdges, searchQuery, setSearchQuery, currentUser, setCurrentUser,
+    pendingIterations, refreshPendingIterations,
+  } = useGraphStore();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -34,6 +37,14 @@ export default function GraphPage() {
     }
     load();
   }, [router, setModules, setEdges, setCurrentUser]);
+
+  // 管理员：拉取待审核迭代数量并定时轮询，新申请到达时顶栏红点会更新
+  useEffect(() => {
+    if (currentUser?.role !== "admin") return;
+    refreshPendingIterations();
+    const t = setInterval(refreshPendingIterations, 45000);
+    return () => clearInterval(t);
+  }, [currentUser, refreshPendingIterations]);
 
   if (loading) {
     return (
@@ -84,9 +95,14 @@ export default function GraphPage() {
           {currentUser?.role === "admin" && (
             <button
               onClick={() => router.push("/admin")}
-              className="text-xs text-blue-500 hover:text-blue-700 font-medium"
+              className="text-xs text-blue-500 hover:text-blue-700 font-medium flex items-center gap-1.5"
             >
               管理后台
+              {pendingIterations > 0 && (
+                <span className="min-w-[16px] h-4 px-1 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-semibold leading-none">
+                  {pendingIterations > 99 ? "99+" : pendingIterations}
+                </span>
+              )}
             </button>
           )}
           {currentUser && (

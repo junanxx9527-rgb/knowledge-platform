@@ -149,6 +149,17 @@ export const reviewIteration = (
   opts?: { review_note?: string; refund_deposit?: boolean },
 ) => api.post<IterationRequest>(`/iterations/${id}/review`, { action, ...opts });
 
+/** 待审核迭代申请的数量，供管理后台红点提醒。 */
+export const getPendingIterationCount = () =>
+  api.get<{ count: number }>("/iterations/pending-count");
+
+/** 删除一条迭代记录（待审核记录不可删除）。 */
+export const deleteIteration = (id: string) => api.delete(`/iterations/${id}`);
+
+/** 批量删除迭代记录（选中项含待审核则整批失败）。 */
+export const batchDeleteIterations = (ids: string[]) =>
+  api.post<{ deleted: number }>("/iterations/batch-delete", { ids });
+
 // ---- Edges ----
 export interface Edge {
   id: string;
