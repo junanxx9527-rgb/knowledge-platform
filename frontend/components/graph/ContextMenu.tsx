@@ -6,16 +6,20 @@ interface Props {
   nodeTitle: string;
   x: number;
   y: number;
+  isAdmin: boolean;
+  locked?: boolean;          // 非管理员：模块内容是否锁定（锁定则不能申请迭代）
   onClose: () => void;
   onDeleteSelf: () => void;
   onDeleteCascade: () => void;
   onAddChild: () => void;
   onRename: () => void;
   onPriceSettings: () => void;
+  onRequestIteration: () => void;
 }
 
 export default function ContextMenu({
-  x, y, onClose, onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings,
+  x, y, isAdmin, locked, onClose,
+  onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings, onRequestIteration,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
@@ -61,62 +65,82 @@ export default function ContextMenu({
       className="fixed z-[1000] bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[192px] select-none"
       style={{ left: pos.x, top: pos.y }}
     >
-      <button
-        onClick={onAddChild}
-        className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-      >
-        <span className="text-base">＋</span>
-        添加下级模块
-      </button>
-      <button
-        onClick={onRename}
-        className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-      >
-        <span className="text-base">✎</span>
-        重命名
-      </button>
-      <div className="relative">
-        <button
-          onClick={toggleSubmenu}
-          className={`w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 ${
-            submenuOpen ? "bg-gray-50" : ""
-          }`}
-        >
-          <span className="text-base">⚙</span>
-          设置
-          <span className="ml-auto text-gray-400 text-xs">▸</span>
-        </button>
-        {submenuOpen && (
-          <div
-            className={`absolute top-0 ${
-              submenuSide === "right" ? "left-full ml-1" : "right-full mr-1"
-            } bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[180px]`}
+      {isAdmin ? (
+        <>
+          <button
+            onClick={onAddChild}
+            className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
           >
+            <span className="text-base">＋</span>
+            添加下级模块
+          </button>
+          <button
+            onClick={onRename}
+            className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+          >
+            <span className="text-base">✎</span>
+            重命名
+          </button>
+          <div className="relative">
             <button
-              onClick={onPriceSettings}
-              className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+              onClick={toggleSubmenu}
+              className={`w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 ${
+                submenuOpen ? "bg-gray-50" : ""
+              }`}
             >
-              <span className="text-base">💰</span>
-              模块价格设置
+              <span className="text-base">⚙</span>
+              设置
+              <span className="ml-auto text-gray-400 text-xs">▸</span>
             </button>
+            {submenuOpen && (
+              <div
+                className={`absolute top-0 ${
+                  submenuSide === "right" ? "left-full ml-1" : "right-full mr-1"
+                } bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[180px]`}
+              >
+                <button
+                  onClick={onPriceSettings}
+                  className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+                >
+                  <span className="text-base">💰</span>
+                  模块价格设置
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <div className="border-t border-gray-100 my-1" />
-      <button
-        onClick={onDeleteSelf}
-        className="w-full text-left px-4 py-2.5 text-sm text-orange-500 hover:bg-orange-50 flex items-center gap-2.5"
-      >
-        <span className="text-base">✕</span>
-        删除此节点（子节点保留）
-      </button>
-      <button
-        onClick={onDeleteCascade}
-        className="w-full text-left px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 flex items-center gap-2.5"
-      >
-        <span className="text-base">✕</span>
-        删除含所有子模块
-      </button>
+          <div className="border-t border-gray-100 my-1" />
+          <button
+            onClick={onDeleteSelf}
+            className="w-full text-left px-4 py-2.5 text-sm text-orange-500 hover:bg-orange-50 flex items-center gap-2.5"
+          >
+            <span className="text-base">✕</span>
+            删除此节点（子节点保留）
+          </button>
+          <button
+            onClick={onDeleteCascade}
+            className="w-full text-left px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 flex items-center gap-2.5"
+          >
+            <span className="text-base">✕</span>
+            删除含所有子模块
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            onClick={locked ? undefined : onRequestIteration}
+            disabled={locked}
+            className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          >
+            <span className="text-base">🔀</span>
+            申请迭代
+          </button>
+          {locked && (
+            <div className="px-4 pb-2 -mt-0.5 text-[11px] text-gray-400 leading-snug">
+              需先购买解锁模块内容
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import ModuleNode from "./ModuleNode";
 import ContextMenu from "./ContextMenu";
+import IterationDialog from "./IterationDialog";
 import { useGraphStore } from "@/lib/store";
 import {
   createEdge,
@@ -127,6 +128,9 @@ export default function KnowledgeGraph() {
   // 模块设置弹窗（目前可改售价）
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const [priceInput, setPriceInput] = useState("");
+
+  // 用户「申请迭代」对话框：目标模块 id
+  const [iterationFor, setIterationFor] = useState<string | null>(null);
 
   // ── Convert store modules → ReactFlow nodes ──────────────────────────
   function buildRfNodes() {
@@ -466,6 +470,11 @@ export default function KnowledgeGraph() {
     setContextMenu(null);
   }
 
+  function handleRequestIteration(nodeId: string) {
+    setIterationFor(nodeId);
+    setContextMenu(null);
+  }
+
   function handlePriceSettings(nodeId: string) {
     const mod = modules.find((m) => m.id === nodeId);
     setPriceInput(String(mod?.price ?? 0));
@@ -549,7 +558,7 @@ export default function KnowledgeGraph() {
         onConnect={isAdmin ? onConnect : undefined}
         onNodeDragStop={isAdmin ? onNodeDragStop : undefined}
         onEdgeDoubleClick={isAdmin ? onEdgeDoubleClick : undefined}
-        onNodeContextMenu={isAdmin ? onNodeContextMenu : undefined}
+        onNodeContextMenu={onNodeContextMenu}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
         onInit={setRfInstance}
         nodesDraggable={isAdmin}
@@ -574,14 +583,23 @@ export default function KnowledgeGraph() {
       {contextMenu && (
         <ContextMenu
           {...contextMenu}
+          isAdmin={isAdmin}
+          locked={modules.find((m) => m.id === contextMenu.nodeId)?.locked}
           onClose={() => setContextMenu(null)}
           onDeleteSelf={() => handleDeleteSelf(contextMenu.nodeId, contextMenu.nodeTitle)}
           onDeleteCascade={() => handleDeleteCascade(contextMenu.nodeId, contextMenu.nodeTitle)}
           onAddChild={() => handleAddChild(contextMenu.nodeId)}
           onRename={() => handleRename(contextMenu.nodeId)}
           onPriceSettings={() => handlePriceSettings(contextMenu.nodeId)}
+          onRequestIteration={() => handleRequestIteration(contextMenu.nodeId)}
         />
       )}
+
+      {iterationFor && (() => {
+        const m = modules.find((mm) => mm.id === iterationFor);
+        if (!m) return null;
+        return <IterationDialog module={m} onClose={() => setIterationFor(null)} />;
+      })()}
 
       {addingChildTo && (
         <div

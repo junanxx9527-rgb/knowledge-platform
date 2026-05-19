@@ -128,3 +128,33 @@ class RewardConfig(BaseModel):
     """全局奖励配置：发布 / 迭代模块的奖金金额（当前为统一值）。"""
     publish_reward: float = Field(default=0.0, ge=0, description="发布一个模块的奖励金额")
     iterate_reward: float = Field(default=0.0, ge=0, description="迭代一次模块的奖励金额")
+
+
+# ---- Iteration ----
+
+class IterationCreate(BaseModel):
+    """用户提交一条迭代申请。"""
+    module_id: str
+    intro: str = Field(min_length=1, description="迭代介绍：与原模块的区别")
+    content: Any  # 迭代后的完整内容（Tiptap JSON）
+
+
+class IterationReview(BaseModel):
+    """管理员审核一条迭代申请。"""
+    action: str                       # "approve" | "reject"
+    review_note: str | None = None    # 审核备注 / 驳回理由（可选）
+
+
+class IterationOut(BaseModel):
+    id: str
+    module_id: str
+    module_title: str
+    user_id: str
+    user_email: str
+    intro: str
+    content: Any | None
+    status: str                       # pending | approved | rejected
+    review_note: str | None
+    reward_paid: float
+    created_at: datetime
+    reviewed_at: datetime | None

@@ -195,6 +195,9 @@ def _cascade_delete(db: Session, module_id: str):
             (models.ModuleEdge.source_id == child.id) |
             (models.ModuleEdge.target_id == child.id)
         ).delete()
+        db.query(models.IterationRequest).filter(
+            models.IterationRequest.module_id == child.id
+        ).delete()
         db.delete(child)
 
 
@@ -221,6 +224,9 @@ def delete_module(
     db.query(models.ModuleEdge).filter(
         (models.ModuleEdge.source_id == module_id) |
         (models.ModuleEdge.target_id == module_id)
+    ).delete()
+    db.query(models.IterationRequest).filter(
+        models.IterationRequest.module_id == module_id
     ).delete()
     db.delete(module)
     db.commit()

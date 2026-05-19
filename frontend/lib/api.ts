@@ -110,6 +110,39 @@ export const rechargeWallet = (amount: number) =>
 
 export const listPurchases = () => api.get<Purchase[]>("/wallet/purchases");
 
+// ---- Iterations（模块迭代申请）----
+export interface IterationRequest {
+  id: string;
+  module_id: string;
+  module_title: string;
+  user_id: string;
+  user_email: string;
+  intro: string;
+  content: unknown;
+  status: "pending" | "approved" | "rejected";
+  review_note: string | null;
+  reward_paid: number;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export const submitIteration = (data: {
+  module_id: string;
+  intro: string;
+  content: unknown;
+}) => api.post<IterationRequest>("/iterations", data);
+
+export const listMyIterations = () =>
+  api.get<IterationRequest[]>("/iterations/mine");
+
+export const listIterations = () => api.get<IterationRequest[]>("/iterations");
+
+export const reviewIteration = (
+  id: string,
+  action: "approve" | "reject",
+  review_note?: string,
+) => api.post<IterationRequest>(`/iterations/${id}/review`, { action, review_note });
+
 // ---- Edges ----
 export interface Edge {
   id: string;

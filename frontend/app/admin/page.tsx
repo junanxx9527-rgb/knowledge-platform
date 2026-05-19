@@ -5,10 +5,12 @@ import { getMe } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 import UserManagement from "@/components/admin/UserManagement";
 import RewardManagement from "@/components/admin/RewardManagement";
+import IterationManagement from "@/components/admin/IterationManagement";
 
 // 管理后台的导航项。以后新增管理模块时往这里加一条即可。
 const SECTIONS = [
   { key: "users", label: "用户管理", icon: "👥", render: () => <UserManagement /> },
+  { key: "iterations", label: "迭代管理", icon: "🔀", render: () => <IterationManagement /> },
   { key: "rewards", label: "奖励管理", icon: "🎁", render: () => <RewardManagement /> },
 ];
 

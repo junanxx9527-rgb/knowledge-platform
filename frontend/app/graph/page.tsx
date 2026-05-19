@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import Toolbar from "@/components/graph/Toolbar";
 import WalletButton from "@/components/WalletButton";
+import MyIterationsButton from "@/components/MyIterationsButton";
 import { listModules, listEdges, getMe } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 
@@ -79,6 +80,7 @@ export default function GraphPage() {
 
         <div className="ml-auto flex items-center gap-3">
           <WalletButton />
+          {currentUser && currentUser.role !== "admin" && <MyIterationsButton />}
           {currentUser?.role === "admin" && (
             <button
               onClick={() => router.push("/admin")}

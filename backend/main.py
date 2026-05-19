@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from .database import engine
 from . import models
-from .routers import auth, modules, edges, admin, wallet
+from .routers import auth, modules, edges, admin, wallet, iterations
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -37,6 +37,7 @@ app.include_router(modules.router)
 app.include_router(edges.router)
 app.include_router(admin.router)
 app.include_router(wallet.router)
+app.include_router(iterations.router)
 
 
 @app.get("/")

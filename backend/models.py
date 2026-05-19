@@ -85,3 +85,20 @@ class Setting(Base):
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class IterationRequest(Base):
+    """一条模块迭代申请：某用户提交对某模块的更新版本，待管理员审核。
+    通过后用 content 替换模块内容、给申请人发放迭代奖励。"""
+    __tablename__ = "iteration_requests"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    module_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), nullable=False)  # 申请人
+    intro: Mapped[str] = mapped_column(Text, nullable=False)             # 迭代介绍：与原模块的区别
+    content: Mapped[dict | None] = mapped_column(JSON, nullable=True)    # 迭代后的完整内容（Tiptap JSON）
+    status: Mapped[str] = mapped_column(String, default="pending")       # pending | approved | rejected
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True) # 管理员审核备注（驳回理由，可选）
+    reward_paid: Mapped[float] = mapped_column(Float, default=0.0)       # 通过时实际发放的奖励金额
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

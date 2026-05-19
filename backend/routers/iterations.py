@@ -1,0 +1,151 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+from datetime import datetime
+from .. import models, schemas
+from ..auth import get_current_user
+from ..database import get_db
+from .modules import _has_full_access
+from .admin import require_admin, _get_setting, _to_float, KEY_ITERATE_REWARD
+
+router = APIRouter(prefix="/iterations", tags=["iterations"])
+
+
+def _serialize(req: models.IterationRequest, module_title: str, user_email: str) -> schemas.IterationOut:
+    return schemas.IterationOut(
+        id=req.id,
+        module_id=req.module_id,
+        module_title=module_title,
+        user_id=req.user_id,
+        user_email=user_email,
+        intro=req.intro,
+        content=req.content,
+        status=req.status,
+        review_note=req.review_note,
+        reward_paid=req.reward_paid,
+        created_at=req.created_at,
+        reviewed_at=req.reviewed_at,
+    )
+
+
+@router.post("", response_model=schemas.IterationOut)
+def submit_iteration(
+    body: schemas.IterationCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """用户对某模块提交一条迭代申请，进入待审核状态。"""
+    module = db.query(models.Module).filter(models.Module.id == body.module_id).first()
+    if not module:
+        raise HTTPException(status_code=404, detail="模块不存在")
+
+    # 只能迭代自己能看到完整内容的模块（免费 / 已购买 / 创建者 / 管理员）
+    if not _has_full_access(module, current_user, db):
+        raise HTTPException(status_code=403, detail="需先解锁该模块内容才能申请迭代")
+
+    if not body.intro.strip():
+        raise HTTPException(status_code=400, detail="请填写迭代介绍")
+
+    # 同一用户对同一模块若已有待审核申请，禁止重复提交
+    dup = db.query(models.IterationRequest).filter(
+        models.IterationRequest.module_id == body.module_id,
+        models.IterationRequest.user_id == current_user.id,
+        models.IterationRequest.status == "pending",
+    ).first()
+    if dup:
+        raise HTTPException(status_code=400, detail="你对该模块已有一条待审核的迭代申请")
+
+    req = models.IterationRequest(
+        module_id=body.module_id,
+        user_id=current_user.id,
+        intro=body.intro.strip(),
+        content=body.content,
+    )
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+    return _serialize(req, module.title, current_user.email)
+
+
+@router.get("/mine", response_model=list[schemas.IterationOut])
+def my_iterations(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """当前用户提交过的迭代申请（按时间倒序）。"""
+    rows = (
+        db.query(models.IterationRequest, models.Module.title, models.User.email)
+        .join(models.Module, models.IterationRequest.module_id == models.Module.id)
+        .join(models.User, models.IterationRequest.user_id == models.User.id)
+        .filter(models.IterationRequest.user_id == current_user.id)
+        .order_by(models.IterationRequest.created_at.desc())
+        .all()
+    )
+    return [_serialize(r, title, email) for r, title, email in rows]
+
+
+@router.get("", response_model=list[schemas.IterationOut])
+def list_iterations(
+    status: str | None = Query(None, description="按状态筛选：pending / approved / rejected"),
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员查看所有迭代申请（按时间倒序）。"""
+    q = (
+        db.query(models.IterationRequest, models.Module.title, models.User.email)
+        .join(models.Module, models.IterationRequest.module_id == models.Module.id)
+        .join(models.User, models.IterationRequest.user_id == models.User.id)
+    )
+    if status:
+        q = q.filter(models.IterationRequest.status == status)
+    rows = q.order_by(models.IterationRequest.created_at.desc()).all()
+    return [_serialize(r, title, email) for r, title, email in rows]
+
+
+@router.post("/{iteration_id}/review", response_model=schemas.IterationOut)
+def review_iteration(
+    iteration_id: str,
+    body: schemas.IterationReview,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员审核迭代申请：
+    - approve：用申请内容替换模块内容、版本号 +1，并给申请人发放迭代奖励
+    - reject：仅记录状态与（可选的）驳回理由"""
+    if body.action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="action 必须为 approve 或 reject")
+
+    req = db.query(models.IterationRequest).filter(
+        models.IterationRequest.id == iteration_id
+    ).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="迭代申请不存在")
+    if req.status != "pending":
+        raise HTTPException(status_code=400, detail="该申请已处理过，无法重复审核")
+
+    module = db.query(models.Module).filter(models.Module.id == req.module_id).first()
+    if not module:
+        raise HTTPException(status_code=404, detail="对应模块已不存在，无法处理")
+
+    applicant = db.query(models.User).filter(models.User.id == req.user_id).first()
+    note = (body.review_note or "").strip() or None
+
+    if body.action == "approve":
+        # 直接用迭代内容替换模块内容，版本号 +1
+        module.content = req.content
+        module.version = (module.version or 1) + 1
+        module.updated_at = datetime.utcnow()
+        # 发放迭代奖励（金额取奖励管理里的全局配置）
+        reward = _to_float(_get_setting(db, KEY_ITERATE_REWARD, "0"))
+        if applicant and reward > 0:
+            applicant.balance = (applicant.balance or 0) + reward
+        req.status = "approved"
+        req.reward_paid = reward
+    else:
+        req.status = "rejected"
+        req.reward_paid = 0.0
+
+    req.review_note = note
+    req.reviewed_at = datetime.utcnow()
+    db.commit()
+    db.refresh(req)
+    return _serialize(req, module.title, applicant.email if applicant else "")
