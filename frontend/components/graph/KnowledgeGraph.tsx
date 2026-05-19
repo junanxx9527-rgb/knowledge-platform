@@ -124,6 +124,10 @@ export default function KnowledgeGraph() {
   const [newChildTitle, setNewChildTitle] = useState("");
   const addChildRef = useRef<HTMLInputElement>(null);
 
+  // 模块设置弹窗（目前可改售价）
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const [priceInput, setPriceInput] = useState("");
+
   // ── Convert store modules → ReactFlow nodes ──────────────────────────
   function buildRfNodes() {
     const childrenByParent: Record<string, Module[]> = {};
@@ -162,7 +166,7 @@ export default function KnowledgeGraph() {
         type: "module" as const,
         position: { x: m.pos_x, y: m.pos_y },
         ...(m.parent_id ? { parentNode: m.parent_id } : {}),
-        data: { title: m.title, module_type: m.module_type, isParent },
+        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked },
         style: isParent ? { width: computedW[m.id], height: computedH[m.id] } : undefined,
         zIndex: m.parent_id ? 10 : 0,
       };
@@ -402,7 +406,7 @@ export default function KnowledgeGraph() {
     pushHistory({
       undo: async () => {
         for (const m of deletedModules) {
-          await createModule({ id: m.id, title: m.title, module_type: m.module_type, parent_id: m.parent_id, pos_x: m.pos_x, pos_y: m.pos_y });
+          await createModule({ id: m.id, title: m.title, module_type: m.module_type, parent_id: m.parent_id, price: m.price, pos_x: m.pos_x, pos_y: m.pos_y });
           storeAddModule(m);
         }
         for (const e of deletedEdges) {
@@ -436,7 +440,7 @@ export default function KnowledgeGraph() {
     if (mod) {
       pushHistory({
         undo: async () => {
-          await createModule({ id: mod.id, title: mod.title, module_type: mod.module_type, parent_id: mod.parent_id, pos_x: mod.pos_x, pos_y: mod.pos_y });
+          await createModule({ id: mod.id, title: mod.title, module_type: mod.module_type, parent_id: mod.parent_id, price: mod.price, pos_x: mod.pos_x, pos_y: mod.pos_y });
           storeAddModule(mod);
           for (const child of orphanedChildren) {
             await updateModule(child.id, { parent_id: nodeId });
@@ -460,6 +464,44 @@ export default function KnowledgeGraph() {
   function handleRename(nodeId: string) {
     setRenamingId(nodeId);
     setContextMenu(null);
+  }
+
+  function handlePriceSettings(nodeId: string) {
+    const mod = modules.find((m) => m.id === nodeId);
+    setPriceInput(String(mod?.price ?? 0));
+    setSettingsFor(nodeId);
+    setContextMenu(null);
+  }
+
+  async function submitSettings() {
+    if (!settingsFor) return;
+    const targetId = settingsFor;
+    const mod = modules.find((m) => m.id === targetId);
+    setSettingsFor(null);
+    if (!mod) return;
+
+    const newPrice = Math.max(0, parseFloat(priceInput) || 0);
+    const prevPrice = mod.price;
+    if (newPrice === prevPrice) return;
+
+    try {
+      await updateModule(targetId, { price: newPrice });
+    } catch (err) {
+      console.error("update price failed:", err);
+      return;
+    }
+    storeUpdateModule(targetId, { price: newPrice });
+
+    pushHistory({
+      undo: async () => {
+        await updateModule(targetId, { price: prevPrice });
+        storeUpdateModule(targetId, { price: prevPrice });
+      },
+      redo: async () => {
+        await updateModule(targetId, { price: newPrice });
+        storeUpdateModule(targetId, { price: newPrice });
+      },
+    });
   }
 
   async function submitAddChild() {
@@ -488,7 +530,7 @@ export default function KnowledgeGraph() {
         storeRemoveModule(created.id);
       },
       redo: async () => {
-        const r = await createModule({ id: created.id, title: created.title, module_type: created.module_type, parent_id: created.parent_id, pos_x: created.pos_x, pos_y: created.pos_y });
+        const r = await createModule({ id: created.id, title: created.title, module_type: created.module_type, parent_id: created.parent_id, price: created.price, pos_x: created.pos_x, pos_y: created.pos_y });
         storeAddModule(r.data);
       },
     });
@@ -537,6 +579,7 @@ export default function KnowledgeGraph() {
           onDeleteCascade={() => handleDeleteCascade(contextMenu.nodeId, contextMenu.nodeTitle)}
           onAddChild={() => handleAddChild(contextMenu.nodeId)}
           onRename={() => handleRename(contextMenu.nodeId)}
+          onPriceSettings={() => handlePriceSettings(contextMenu.nodeId)}
         />
       )}
 
@@ -568,6 +611,53 @@ export default function KnowledgeGraph() {
               </button>
               <button
                 onClick={() => setAddingChildTo(null)}
+                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {settingsFor && (
+        <div
+          className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20"
+          onClick={(e) => { if (e.target === e.currentTarget) setSettingsFor(null); }}
+        >
+          <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-5 w-80">
+            <div className="font-semibold text-gray-700 mb-1">模块设置</div>
+            <div className="text-xs text-gray-400 mb-4 truncate">
+              {modules.find((m) => m.id === settingsFor)?.title}
+            </div>
+
+            <label className="text-xs text-gray-500 mb-1 block">售价（元，0 = 免费）</label>
+            <div className="flex items-center gap-1 mb-4">
+              <span className="text-sm text-gray-400">¥</span>
+              <input
+                autoFocus
+                type="number"
+                min={0}
+                step="0.01"
+                value={priceInput}
+                onChange={(e) => setPriceInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitSettings();
+                  if (e.key === "Escape") setSettingsFor(null);
+                }}
+                className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                onClick={submitSettings}
+                className="flex-1 bg-blue-500 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-600"
+              >
+                保存
+              </button>
+              <button
+                onClick={() => setSettingsFor(null)}
                 className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
               >
                 取消

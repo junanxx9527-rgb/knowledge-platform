@@ -1,97 +1,76 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { listUsers, updateUserRole, CurrentUser } from "@/lib/api";
+import { getMe } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
+import UserManagement from "@/components/admin/UserManagement";
+import RewardManagement from "@/components/admin/RewardManagement";
+
+// 管理后台的导航项。以后新增管理模块时往这里加一条即可。
+const SECTIONS = [
+  { key: "users", label: "用户管理", icon: "👥", render: () => <UserManagement /> },
+  { key: "rewards", label: "奖励管理", icon: "🎁", render: () => <RewardManagement /> },
+];
 
 export default function AdminPage() {
   const router = useRouter();
-  const currentUser = useGraphStore((s) => s.currentUser);
-  const [users, setUsers] = useState<CurrentUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<string | null>(null);
+  const setCurrentUser = useGraphStore((s) => s.setCurrentUser);
+  const [ready, setReady] = useState(false);
+  const [active, setActive] = useState(SECTIONS[0].key);
 
   useEffect(() => {
     if (!localStorage.getItem("token")) { router.push("/"); return; }
-    if (currentUser && currentUser.role !== "admin") { router.push("/graph"); return; }
-    listUsers()
-      .then((r) => setUsers(r.data))
-      .catch(() => router.push("/graph"))
-      .finally(() => setLoading(false));
-  }, [router, currentUser]);
+    getMe()
+      .then((r) => {
+        setCurrentUser(r.data);
+        if (r.data.role !== "admin") { router.push("/graph"); return; }
+        setReady(true);
+      })
+      .catch(() => router.push("/"));
+  }, [router, setCurrentUser]);
 
-  async function toggleRole(userId: string, currentRole: string) {
-    const newRole = currentRole === "admin" ? "user" : "admin";
-    setSaving(userId);
-    try {
-      const res = await updateUserRole(userId, newRole);
-      setUsers((prev) => prev.map((u) => (u.id === userId ? res.data : u)));
-    } finally {
-      setSaving(null);
-    }
+  if (!ready) {
+    return <div className="flex h-screen items-center justify-center text-gray-400">加载中…</div>;
   }
 
-  if (loading) return <div className="flex h-screen items-center justify-center text-gray-400">加载中…</div>;
+  const current = SECTIONS.find((s) => s.key === active) ?? SECTIONS[0];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-4">
+    <div className="h-screen bg-gray-50 flex flex-col">
+      {/* 顶栏 */}
+      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-4 flex-shrink-0">
         <button
           onClick={() => router.push("/graph")}
-          className="text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1"
+          className="text-sm text-gray-500 hover:text-gray-700"
         >
           ← 返回图谱
         </button>
-        <span className="font-semibold text-gray-800">用户管理</span>
-        <span className="ml-1 px-2 py-0.5 bg-blue-100 text-blue-600 rounded text-xs font-medium">管理员</span>
+        <span className="font-semibold text-gray-800">管理后台</span>
+        <span className="px-2 py-0.5 bg-blue-100 text-blue-600 rounded text-xs font-medium">管理员</span>
       </div>
 
-      <div className="max-w-3xl mx-auto px-6 py-8">
-        <p className="text-sm text-gray-500 mb-6">
-          共 {users.length} 位注册用户。点击角色标签可在「管理员 / 普通用户」之间切换。
-        </p>
+      {/* 主体：左侧导航 + 右侧内容 */}
+      <div className="flex flex-1 overflow-hidden">
+        <nav className="w-52 bg-white border-r border-gray-200 p-3 flex flex-col gap-1 flex-shrink-0">
+          {SECTIONS.map((s) => (
+            <button
+              key={s.key}
+              onClick={() => setActive(s.key)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-left transition-colors ${
+                active === s.key
+                  ? "bg-blue-50 text-blue-700 font-medium"
+                  : "text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              <span>{s.icon}</span>
+              {s.label}
+            </button>
+          ))}
+        </nav>
 
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-200">
-                <th className="text-left px-5 py-3 font-medium text-gray-600">邮箱</th>
-                <th className="text-center px-4 py-3 font-medium text-gray-600">角色</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isSelf = u.id === currentUser?.id;
-                const busy = saving === u.id;
-                return (
-                  <tr key={u.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
-                    <td className="px-5 py-3 text-gray-800">
-                      {u.email}
-                      {isSelf && <span className="ml-2 text-xs text-gray-400">（自己）</span>}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        disabled={isSelf || busy}
-                        onClick={() => toggleRole(u.id, u.role)}
-                        className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
-                          u.role === "admin"
-                            ? "bg-blue-100 text-blue-700 hover:bg-blue-200"
-                            : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                        } disabled:opacity-50 disabled:cursor-not-allowed`}
-                      >
-                        {u.role === "admin" ? "管理员" : "普通用户"}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <p className="text-xs text-gray-400 mt-4">
-          权限系统重做中——这里暂时只保留用户列表与角色管理。
-        </p>
+        <main className="flex-1 overflow-y-auto">
+          {current.render()}
+        </main>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Float, Integer, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy import String, Float, Integer, Boolean, DateTime, ForeignKey, Text, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -16,6 +16,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
     role: Mapped[str] = mapped_column(String, default="user")       # "admin" | "user"
+    balance: Mapped[float] = mapped_column(Float, default=0.0)       # 虚拟钱包余额
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     modules: Mapped[list["Module"]] = relationship("Module", back_populates="creator")
@@ -63,3 +64,24 @@ class ModuleEdge(Base):
 
     source: Mapped["Module"] = relationship("Module", foreign_keys=[source_id], back_populates="out_edges")
     target: Mapped["Module"] = relationship("Module", foreign_keys=[target_id], back_populates="in_edges")
+
+
+class Purchase(Base):
+    """一条购买记录：某用户解锁了某付费模块。(user_id, module_id) 唯一，防重复购买。"""
+    __tablename__ = "purchases"
+    __table_args__ = (UniqueConstraint("user_id", "module_id", name="uq_purchase_user_module"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), nullable=False)
+    module_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
+    price_paid: Mapped[float] = mapped_column(Float, default=0.0)  # 下单时的成交价（模块改价不影响历史）
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Setting(Base):
+    """全局键值配置表：存放奖励金额等可调参数。新增配置项无需改表结构。"""
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

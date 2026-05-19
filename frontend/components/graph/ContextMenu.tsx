@@ -11,13 +11,25 @@ interface Props {
   onDeleteCascade: () => void;
   onAddChild: () => void;
   onRename: () => void;
+  onPriceSettings: () => void;
 }
 
 export default function ContextMenu({
-  x, y, onClose, onDeleteSelf, onDeleteCascade, onAddChild, onRename,
+  x, y, onClose, onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
+  const [submenuOpen, setSubmenuOpen] = useState(false);
+  const [submenuSide, setSubmenuSide] = useState<"right" | "left">("right");
+
+  // 「设置」二级菜单：若右侧空间不足则朝左展开
+  function toggleSubmenu() {
+    if (!submenuOpen && ref.current) {
+      const rect = ref.current.getBoundingClientRect();
+      setSubmenuSide(rect.right + 200 > window.innerWidth - 8 ? "left" : "right");
+    }
+    setSubmenuOpen((o) => !o);
+  }
 
   useEffect(() => {
     if (!ref.current) return;
@@ -63,6 +75,33 @@ export default function ContextMenu({
         <span className="text-base">✎</span>
         重命名
       </button>
+      <div className="relative">
+        <button
+          onClick={toggleSubmenu}
+          className={`w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 ${
+            submenuOpen ? "bg-gray-50" : ""
+          }`}
+        >
+          <span className="text-base">⚙</span>
+          设置
+          <span className="ml-auto text-gray-400 text-xs">▸</span>
+        </button>
+        {submenuOpen && (
+          <div
+            className={`absolute top-0 ${
+              submenuSide === "right" ? "left-full ml-1" : "right-full mr-1"
+            } bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[180px]`}
+          >
+            <button
+              onClick={onPriceSettings}
+              className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+            >
+              <span className="text-base">💰</span>
+              模块价格设置
+            </button>
+          </div>
+        )}
+      </div>
       <div className="border-t border-gray-100 my-1" />
       <button
         onClick={onDeleteSelf}

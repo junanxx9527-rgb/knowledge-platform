@@ -42,7 +42,7 @@ export default function ModuleEditor({ content, onChange, readOnly = false }: Pr
   // 初始内容变化时同步（比如从服务器加载后）
   useEffect(() => {
     if (editor && content && !savedRef.current) {
-      editor.commands.setContent(content as object, false);
+      editor.commands.setContent(content as object, { emitUpdate: false });
       savedRef.current = true;
     }
   }, [editor, content]);

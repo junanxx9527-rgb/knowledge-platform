@@ -37,3 +37,75 @@ def update_role(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.post("/users/{user_id}/balance", response_model=schemas.UserOut)
+def grant_balance(
+    user_id: str,
+    body: schemas.BalanceGrant,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员给指定用户的虚拟钱包发放（或扣减）余额。"""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    new_balance = (user.balance or 0) + body.amount
+    if new_balance < 0:
+        raise HTTPException(status_code=400, detail="扣减后余额不能为负")
+    user.balance = new_balance
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+# ---- 奖励配置 ----
+
+# 奖励金额在 settings 表中的键名
+KEY_PUBLISH_REWARD = "reward_publish"
+KEY_ITERATE_REWARD = "reward_iterate"
+
+
+def _get_setting(db: Session, key: str, default: str = "") -> str:
+    s = db.query(models.Setting).filter(models.Setting.key == key).first()
+    return s.value if s else default
+
+
+def _set_setting(db: Session, key: str, value: str):
+    s = db.query(models.Setting).filter(models.Setting.key == key).first()
+    if s:
+        s.value = value
+    else:
+        db.add(models.Setting(key=key, value=value))
+
+
+def _to_float(value: str) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+@router.get("/rewards", response_model=schemas.RewardConfig)
+def get_rewards(
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """读取全局奖励配置（未设置过则返回 0）。"""
+    return schemas.RewardConfig(
+        publish_reward=_to_float(_get_setting(db, KEY_PUBLISH_REWARD, "0")),
+        iterate_reward=_to_float(_get_setting(db, KEY_ITERATE_REWARD, "0")),
+    )
+
+
+@router.put("/rewards", response_model=schemas.RewardConfig)
+def update_rewards(
+    body: schemas.RewardConfig,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """保存全局奖励配置。当前仅存数值，实际发放逻辑待用户投稿功能上线后接入。"""
+    _set_setting(db, KEY_PUBLISH_REWARD, str(body.publish_reward))
+    _set_setting(db, KEY_ITERATE_REWARD, str(body.iterate_reward))
+    db.commit()
+    return body

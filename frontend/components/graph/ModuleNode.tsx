@@ -17,6 +17,22 @@ const TYPE_LABEL: Record<string, string> = {
   principle: "原理",
 };
 
+/** 付费模块的价格/锁定标记：locked=未解锁(琥珀锁)，否则免费查看权限(绿色价签)。 */
+function PriceBadge({ price, locked }: { price?: number; locked?: boolean }) {
+  if (!price || price <= 0) return null;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${
+        locked
+          ? "bg-amber-100 text-amber-700 border-amber-300"
+          : "bg-emerald-100 text-emerald-700 border-emerald-300"
+      }`}
+    >
+      {locked ? `🔒 ¥${price}` : `¥${price}`}
+    </span>
+  );
+}
+
 export default memo(function ModuleNode({ data, id }: NodeProps) {
   const router = useRouter();
   const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate, pushHistory } = useGraphStore();
@@ -89,8 +105,11 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
           className={`absolute top-3 left-3 px-3 py-2 rounded-lg border-2 ${colorClass} bg-white shadow-sm cursor-pointer select-none z-10`}
           onDoubleClick={handleDoubleClick}
         >
-          <div className="text-xs text-gray-500 mb-0.5">
-            {TYPE_LABEL[data.module_type] ?? data.module_type}
+          <div className="flex items-center justify-between gap-2 mb-0.5">
+            <span className="text-xs text-gray-500">
+              {TYPE_LABEL[data.module_type] ?? data.module_type}
+            </span>
+            <PriceBadge price={data.price} locked={data.locked} />
           </div>
           {isRenaming ? (
             <input
@@ -124,8 +143,11 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
     >
       <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
 
-      <div className="text-xs text-gray-500 mb-1">
-        {TYPE_LABEL[data.module_type] ?? data.module_type}
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <span className="text-xs text-gray-500">
+          {TYPE_LABEL[data.module_type] ?? data.module_type}
+        </span>
+        <PriceBadge price={data.price} locked={data.locked} />
       </div>
 
       {isRenaming ? (

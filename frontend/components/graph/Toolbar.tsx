@@ -13,6 +13,7 @@ export default function Toolbar() {
   const { addModule, removeModule, pushHistory, currentUser } = useGraphStore();
   const [title, setTitle] = useState("");
   const [moduleType, setModuleType] = useState("tool");
+  const [price, setPrice] = useState("");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -26,12 +27,14 @@ export default function Toolbar() {
       const res = await createModule({
         title: title.trim(),
         module_type: moduleType,
+        price: Math.max(0, parseFloat(price) || 0),
         pos_x: 80 + Math.random() * 500,
         pos_y: 80 + Math.random() * 300,
       });
       const created = res.data;
       addModule(created);
       setTitle("");
+      setPrice("");
       setOpen(false);
 
       pushHistory({
@@ -40,7 +43,7 @@ export default function Toolbar() {
           removeModule(created.id);
         },
         redo: async () => {
-          const r = await createModule({ id: created.id, title: created.title, module_type: created.module_type, pos_x: created.pos_x, pos_y: created.pos_y });
+          const r = await createModule({ id: created.id, title: created.title, module_type: created.module_type, price: created.price, pos_x: created.pos_x, pos_y: created.pos_y });
           addModule(r.data);
         },
       });
@@ -82,6 +85,20 @@ export default function Toolbar() {
                 <option key={t.value} value={t.value}>{t.label}</option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">价格（元，0 = 免费）</label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+              placeholder="0"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
           </div>
 
           <div className="flex gap-2">

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from .database import engine
 from . import models
-from .routers import auth, modules, edges, admin
+from .routers import auth, modules, edges, admin, wallet
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -12,6 +12,7 @@ def _run_migrations():
     with engine.connect() as conn:
         for sql in [
             "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
+            "ALTER TABLE users ADD COLUMN balance REAL NOT NULL DEFAULT 0",
         ]:
             try:
                 conn.execute(text(sql))
@@ -35,6 +36,7 @@ app.include_router(auth.router)
 app.include_router(modules.router)
 app.include_router(edges.router)
 app.include_router(admin.router)
+app.include_router(wallet.router)
 
 
 @app.get("/")

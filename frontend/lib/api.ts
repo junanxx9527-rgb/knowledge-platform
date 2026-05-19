@@ -16,6 +16,7 @@ export interface CurrentUser {
   id: string;
   email: string;
   role: "admin" | "user";
+  balance: number;
   created_at: string;
 }
 
@@ -33,6 +34,19 @@ export const listUsers = () => api.get<CurrentUser[]>("/admin/users");
 export const updateUserRole = (userId: string, role: "admin" | "user") =>
   api.patch<CurrentUser>(`/admin/users/${userId}/role`, { role });
 
+export const grantBalance = (userId: string, amount: number) =>
+  api.post<CurrentUser>(`/admin/users/${userId}/balance`, { amount });
+
+export interface RewardConfig {
+  publish_reward: number;
+  iterate_reward: number;
+}
+
+export const getRewards = () => api.get<RewardConfig>("/admin/rewards");
+
+export const updateRewards = (data: RewardConfig) =>
+  api.put<RewardConfig>("/admin/rewards", data);
+
 // ---- Modules ----
 export interface Module {
   id: string;
@@ -49,6 +63,7 @@ export interface Module {
   pos_y: number;
   created_at: string;
   updated_at: string;
+  locked: boolean;   // true=付费未解锁，content 仅为试看片段
 }
 
 export const listModules = () => api.get<Module[]>("/modules");
@@ -59,6 +74,7 @@ export const createModule = (data: {
   module_type?: string;
   level?: number;
   parent_id?: string | null;
+  price?: number;
   pos_x?: number;
   pos_y?: number;
 }) => api.post<Module>("/modules", data);
@@ -76,6 +92,23 @@ export const updatePosition = (id: string, pos_x: number, pos_y: number) =>
 
 export const deleteModule = (id: string, cascade = true) =>
   api.delete(`/modules/${id}?cascade=${cascade}`);
+
+export const purchaseModule = (id: string) =>
+  api.post<Module>(`/modules/${id}/purchase`);
+
+// ---- Wallet ----
+export interface Purchase {
+  id: string;
+  module_id: string;
+  module_title: string;
+  price_paid: number;
+  created_at: string;
+}
+
+export const rechargeWallet = (amount: number) =>
+  api.post<CurrentUser>("/wallet/recharge", { amount });
+
+export const listPurchases = () => api.get<Purchase[]>("/wallet/purchases");
 
 // ---- Edges ----
 export interface Edge {

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Any
 from datetime import datetime
 
@@ -24,6 +24,7 @@ class UserOut(BaseModel):
     id: str
     email: str
     role: str
+    balance: float = 0.0
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -81,6 +82,7 @@ class ModuleOut(BaseModel):
     pos_y: float
     created_at: datetime
     updated_at: datetime
+    locked: bool = False   # True=付费未解锁，content 仅为试看片段
 
     model_config = {"from_attributes": True}
 
@@ -100,3 +102,29 @@ class EdgeOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# ---- Wallet / Purchase ----
+
+class WalletRecharge(BaseModel):
+    amount: float = Field(gt=0, description="充值金额，必须为正数")
+
+
+class BalanceGrant(BaseModel):
+    amount: float = Field(description="发放/调整金额，可为负数（扣减）")
+
+
+class PurchaseOut(BaseModel):
+    id: str
+    module_id: str
+    module_title: str
+    price_paid: float
+    created_at: datetime
+
+
+# ---- Admin / Rewards ----
+
+class RewardConfig(BaseModel):
+    """全局奖励配置：发布 / 迭代模块的奖金金额（当前为统一值）。"""
+    publish_reward: float = Field(default=0.0, ge=0, description="发布一个模块的奖励金额")
+    iterate_reward: float = Field(default=0.0, ge=0, description="迭代一次模块的奖励金额")
