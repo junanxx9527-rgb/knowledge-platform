@@ -99,6 +99,19 @@ class UserModulePosition(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class UserModuleSeen(Base):
+    """一条「用户已看过某模块」的记录。用于"新模块红点提醒"：
+      - 用户首次双击模块进详情页时插入此记录
+      - is_new = (无对应记录) AND (用户不是 admin) AND (不是自己创建的模块)
+      - 删模块时同步清理
+    feature 上线时一次性回填所有现有 (user × module) 组合，避免老模块全部显示为新。"""
+    __tablename__ = "user_module_seen"
+
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), primary_key=True)
+    module_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class IterationRequest(Base):
     """一条模块迭代申请：某用户提交对某模块的更新版本，待管理员审核。
     通过后用 content 替换模块内容、给申请人发放迭代奖励。"""

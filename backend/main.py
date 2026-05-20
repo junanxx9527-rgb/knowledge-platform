@@ -22,6 +22,19 @@ def _run_migrations():
             except Exception:
                 pass  # column already exists
 
+        # 一次性回填 user_module_seen：把现有所有 (user × module) 组合标为已读，
+        # 仅在表空时执行（防止重启重复刷洗用户的"新"红点）。
+        try:
+            row = conn.execute(text("SELECT COUNT(*) FROM user_module_seen")).scalar()
+            if row == 0:
+                conn.execute(text(
+                    "INSERT OR IGNORE INTO user_module_seen (user_id, module_id, seen_at) "
+                    "SELECT u.id, m.id, CURRENT_TIMESTAMP FROM users u CROSS JOIN modules m"
+                ))
+                conn.commit()
+        except Exception:
+            pass  # 表还没建好 / 空库；下次启动时再尝试
+
 _run_migrations()
 
 app = FastAPI(title="知识平台 API")

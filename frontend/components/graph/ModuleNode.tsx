@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Handle, Position, NodeProps } from "reactflow";
 import { useRouter } from "next/navigation";
 import { useGraphStore } from "@/lib/store";
-import { updateModule as apiUpdateModule } from "@/lib/api";
+import { updateModule as apiUpdateModule, markModuleSeen } from "@/lib/api";
 
 const TYPE_COLOR: Record<string, string> = {
   tool: "bg-blue-100 border-blue-400",
@@ -38,7 +38,12 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate, pushHistory } = useGraphStore();
 
   // 双击节点进入模块详情页（管理员和普通用户都可查看）
+  // 顺手清除新模块红点：本地立即更新（防止跳页前还看到红点），后端异步标记
   function handleDoubleClick() {
+    if (data.isNew) {
+      storeUpdate(id, { is_new: false });
+      markModuleSeen(id).catch((err) => console.error("mark seen failed:", err));
+    }
     router.push(`/module/${id}`);
   }
 
@@ -105,6 +110,12 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
           className={`absolute top-3 left-3 px-3 py-2 rounded-lg border-2 ${colorClass} bg-white shadow-sm cursor-pointer select-none z-10`}
           onDoubleClick={handleDoubleClick}
         >
+          {data.isNew && (
+            <span
+              className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"
+              title="管理员新发布，双击查看后取消提醒"
+            />
+          )}
           <div className="flex items-center justify-between gap-2 mb-0.5">
             <span className="text-xs text-gray-500">
               {TYPE_LABEL[data.module_type] ?? data.module_type}
@@ -141,6 +152,12 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
       style={{ ...highlightStyle, ...opacityStyle }}
       onDoubleClick={handleDoubleClick}
     >
+      {data.isNew && (
+        <span
+          className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white z-10"
+          title="管理员新发布，双击查看后取消提醒"
+        />
+      )}
       <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
 
       <div className="flex items-center justify-between gap-2 mb-1">

@@ -65,6 +65,7 @@ export interface Module {
   created_at: string;
   updated_at: string;
   locked: boolean;   // true=付费未解锁，content 仅为试看片段
+  is_new: boolean;   // true=管理员新发布、当前用户还未双击查看过；admin 永远 false
 }
 
 export const listModules = () => api.get<Module[]>("/modules");
@@ -94,6 +95,10 @@ export const updatePosition = (id: string, pos_x: number, pos_y: number) =>
 /** 清空当前用户的所有私有模块位置 → 回到管理员的默认布局。仅非管理员可用。 */
 export const resetMyPositions = () =>
   api.delete<{ ok: boolean }>("/modules/positions/mine");
+
+/** 标记当前用户已查看过该模块——清掉新模块红点。admin 调用会被后端静默忽略。 */
+export const markModuleSeen = (id: string) =>
+  api.post<Module>(`/modules/${id}/seen`);
 
 export const deleteModule = (id: string, cascade = true) =>
   api.delete(`/modules/${id}?cascade=${cascade}`);

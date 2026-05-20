@@ -169,8 +169,12 @@ export default function KnowledgeGraph() {
         id: m.id,
         type: "module" as const,
         position: { x: m.pos_x, y: m.pos_y },
-        ...(m.parent_id ? { parentNode: m.parent_id } : {}),
-        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked },
+        // 非 admin 拖动子模块时锁定在父模块边界内（逻辑父子关系不变，视觉也不脱离）；
+        // admin 不加 extent，仍可拖出父框来触发解套
+        ...(m.parent_id
+          ? { parentNode: m.parent_id, ...(isAdmin ? {} : { extent: "parent" as const }) }
+          : {}),
+        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new },
         style: isParent ? { width: computedW[m.id], height: computedH[m.id] } : undefined,
         zIndex: m.parent_id ? 10 : 0,
       };

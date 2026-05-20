@@ -83,6 +83,7 @@ class ModuleOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     locked: bool = False   # True=付费未解锁，content 仅为试看片段
+    is_new: bool = False   # True=管理员发布后、当前用户还未双击查看过；admin 永远 False
 
     model_config = {"from_attributes": True}
 

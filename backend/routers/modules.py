@@ -87,9 +87,24 @@ def _effective_position(module: models.Module, user: models.User, db: Session) -
     return module.pos_x, module.pos_y
 
 
+def _is_new_for(module: models.Module, user: models.User, db: Session) -> bool:
+    """模块是否是当前用户视角下"新发布、还没看过"的。
+      - admin / 模块创建者：永远不是新
+      - 其他用户：UserModuleSeen 无记录即视为新（双击进详情页才会插记录）
+    feature 上线时已对所有现存 (user×module) 回填，老模块不会误标为新。"""
+    if user.role == "admin" or module.created_by == user.id:
+        return False
+    seen = db.query(models.UserModuleSeen).filter(
+        models.UserModuleSeen.user_id == user.id,
+        models.UserModuleSeen.module_id == module.id,
+    ).first()
+    return seen is None
+
+
 def _serialize(module: models.Module, user: models.User, db: Session) -> dict:
     """把模块序列化为响应字典；未解锁时标记 locked 并把 content 截断为试看片段；
-    位置按当前用户视角覆盖（管理员看 admin 位置，用户看自己拖过的位置或推导位置）。"""
+    位置按当前用户视角覆盖（管理员看 admin 位置，用户看自己拖过的位置或推导位置）；
+    is_new 标记新发布、当前用户未双击过的模块（admin 永远 False）。"""
     data = schemas.ModuleOut.model_validate(module).model_dump()
     locked = not _has_full_access(module, user, db)
     data["locked"] = locked
@@ -98,6 +113,7 @@ def _serialize(module: models.Module, user: models.User, db: Session) -> dict:
     eff_x, eff_y = _effective_position(module, user, db)
     data["pos_x"] = eff_x
     data["pos_y"] = eff_y
+    data["is_new"] = _is_new_for(module, user, db)
     return data
 
 
@@ -235,6 +251,28 @@ def update_content(
     return module
 
 
+@router.post("/{module_id}/seen", response_model=schemas.ModuleOut)
+def mark_module_seen(
+    module_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """标记当前用户已查看过该模块——清掉红点。
+    幂等：已有记录时直接返回当前模块；admin 调用会被静默忽略（admin 没有新模块红点）。"""
+    module = db.query(models.Module).filter(models.Module.id == module_id).first()
+    if not module:
+        raise HTTPException(status_code=404, detail="模块不存在")
+    if current_user.role != "admin":
+        existing = db.query(models.UserModuleSeen).filter(
+            models.UserModuleSeen.user_id == current_user.id,
+            models.UserModuleSeen.module_id == module_id,
+        ).first()
+        if not existing:
+            db.add(models.UserModuleSeen(user_id=current_user.id, module_id=module_id))
+            db.commit()
+    return _serialize(module, current_user, db)
+
+
 @router.put("/{module_id}/position", response_model=schemas.ModuleOut)
 def update_position(
     module_id: str,
@@ -300,6 +338,9 @@ def _cascade_delete(db: Session, module_id: str):
         db.query(models.UserModulePosition).filter(
             models.UserModulePosition.module_id == child.id
         ).delete()
+        db.query(models.UserModuleSeen).filter(
+            models.UserModuleSeen.module_id == child.id
+        ).delete()
         db.delete(child)
 
 
@@ -333,6 +374,9 @@ def delete_module(
     ).delete()
     db.query(models.UserModulePosition).filter(
         models.UserModulePosition.module_id == module_id
+    ).delete()
+    db.query(models.UserModuleSeen).filter(
+        models.UserModuleSeen.module_id == module_id
     ).delete()
     db.delete(module)
     db.commit()
