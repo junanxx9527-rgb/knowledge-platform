@@ -18,6 +18,7 @@ import ContextMenu from "./ContextMenu";
 import IterationDialog from "./IterationDialog";
 import ContributorsDialog from "./ContributorsDialog";
 import { useGraphStore } from "@/lib/store";
+import { rfRef } from "@/lib/rfRef";
 import {
   createEdge,
   deleteEdge,
@@ -625,7 +626,7 @@ export default function KnowledgeGraph() {
         onEdgeDoubleClick={onEdgeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
-        onInit={setRfInstance}
+        onInit={(inst) => { setRfInstance(inst); rfRef.current = inst; }}
         nodesDraggable={true}
         nodesConnectable={true}
         zoomOnDoubleClick={false}

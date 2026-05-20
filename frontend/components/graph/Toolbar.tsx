@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { createModule, deleteModule } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
+import { viewportCenterFlowPos } from "@/lib/rfRef";
 
 const TYPES = [
   { value: "tool", label: "工具层" },
@@ -25,12 +26,14 @@ export default function Toolbar() {
     if (!title.trim()) return;
     setLoading(true);
     try {
+      // 新模块固定落在当前视口中心，无论画布缩放/平移到哪——避免出现在屏幕外
+      const { x: pos_x, y: pos_y } = viewportCenterFlowPos();
       const res = await createModule({
         title: title.trim(),
         module_type: moduleType,
         price: Math.max(0, parseFloat(price) || 0),
-        pos_x: 80 + Math.random() * 500,
-        pos_y: 80 + Math.random() * 300,
+        pos_x,
+        pos_y,
       });
       const created = res.data;
       addModule(created);
