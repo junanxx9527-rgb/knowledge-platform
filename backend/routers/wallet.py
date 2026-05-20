@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..auth import get_current_user
@@ -24,6 +24,7 @@ def recharge(
 
 @router.get("/transactions", response_model=list[schemas.WalletTransactionOut])
 def my_transactions(
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -32,6 +33,7 @@ def my_transactions(
         db.query(models.WalletTransaction)
         .filter(models.WalletTransaction.user_id == current_user.id)
         .order_by(models.WalletTransaction.created_at.desc(), models.WalletTransaction.id.desc())
+        .limit(limit)
         .all()
     )
     return rows

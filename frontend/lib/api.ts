@@ -51,6 +51,11 @@ export const uploadAvatar = (file: File) => {
   });
 };
 
+export const changePassword = (data: { current_password: string; new_password: string }) =>
+  api.post<void>("/auth/me/password", data);
+
+export const getVersion = () => api.get<{ version: string }>("/version");
+
 // ---- Public user profile（他人主页可见的公开信息）----
 export interface PublicUser {
   id: string;

@@ -4,6 +4,7 @@ from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..wallet_ledger import record_tx, TX_PURCHASE, TX_DEPOSIT_REFUND
+from ..privacy import mask_email
 from datetime import datetime
 
 router = APIRouter(prefix="/modules", tags=["modules"])
@@ -246,10 +247,16 @@ def list_module_contributors(
         raise HTTPException(status_code=404, detail="模块不存在")
     _require_visible(module, current_user)
 
+    def _email_for(u: models.User | None) -> str:
+        # 本人查看自己时给完整邮箱，其他人看到的是 j*********7@gmail.com 式脱敏版
+        if u is None:
+            return "(用户已删除)"
+        return u.email if u.id == current_user.id else mask_email(u.email)
+
     creator_user = db.query(models.User).filter(models.User.id == module.created_by).first()
     creator = schemas.ModuleContributorOut(
         user_id=module.created_by,
-        email=creator_user.email if creator_user else "(用户已删除)",
+        email=_email_for(creator_user),
         nickname=creator_user.nickname if creator_user else None,
         avatar_url=creator_user.avatar_url if creator_user else None,
         role="creator",
@@ -269,7 +276,7 @@ def list_module_contributors(
     iterators = [
         schemas.ModuleContributorOut(
             user_id=u.id,
-            email=u.email,
+            email=_email_for(u),
             nickname=u.nickname,
             avatar_url=u.avatar_url,
             role="iterator",

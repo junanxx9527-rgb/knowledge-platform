@@ -64,6 +64,21 @@ def update_me(
     return current_user
 
 
+@router.post("/me/password", status_code=204)
+def change_password(
+    body: schemas.PasswordChange,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """修改当前用户的密码。验证当前密码无误后，写入新密码哈希。"""
+    if not verify_password(body.current_password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="当前密码不正确")
+    if body.new_password == body.current_password:
+        raise HTTPException(status_code=400, detail="新密码不能与当前密码相同")
+    current_user.password_hash = hash_password(body.new_password)
+    db.commit()
+
+
 @router.post("/me/avatar", response_model=schemas.UserOut)
 async def upload_avatar(
     file: UploadFile = File(...),

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
+from ..privacy import mask_email
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -14,13 +15,21 @@ router = APIRouter(prefix="/users", tags=["users"])
 def get_public_user(
     user_id: str,
     db: Session = Depends(get_db),
-    _viewer: models.User = Depends(get_current_user),
+    viewer: models.User = Depends(get_current_user),
 ):
-    """任意登录用户都可查看的他人公开资料：头像、昵称、邮箱、角色、注册时间。"""
+    """任意登录用户都可查看的他人公开资料：头像、昵称、邮箱、角色、注册时间。
+    邮箱对非本人脱敏（j*********7@gmail.com）。"""
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="用户不存在")
-    return user
+    return schemas.PublicUserOut(
+        id=user.id,
+        email=user.email if user.id == viewer.id else mask_email(user.email),
+        role=user.role,
+        nickname=user.nickname,
+        avatar_url=user.avatar_url,
+        created_at=user.created_at,
+    )
 
 
 @router.get("/{user_id}/portfolio", response_model=schemas.PublicPortfolioOut)

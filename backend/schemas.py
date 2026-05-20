@@ -41,6 +41,12 @@ class ProfileUpdate(BaseModel):
     nickname: str | None = Field(default=None, max_length=32, description="昵称，留空 / 全空白即清空")
 
 
+class PasswordChange(BaseModel):
+    """用户修改自己的密码：必须提供当前密码以防 token 被劫持后改密。"""
+    current_password: str = Field(min_length=1, description="当前密码，用于身份验证")
+    new_password: str = Field(min_length=6, max_length=128, description="新密码，至少 6 位")
+
+
 class PublicUserOut(BaseModel):
     """对其他用户公开的用户资料：不含 balance 等私密字段。"""
     id: str

@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from .database import engine
-from . import models
+from . import models, APP_VERSION
 from .routers import auth, modules, edges, admin, wallet, iterations, users
 
 models.Base.metadata.create_all(bind=engine)
@@ -70,3 +70,9 @@ app.include_router(iterations.router)
 @app.get("/")
 def root():
     return {"status": "ok"}
+
+
+@app.get("/version")
+def version():
+    """应用版本号——前端「关于」面板从这里读取，单点维护。"""
+    return {"version": APP_VERSION}

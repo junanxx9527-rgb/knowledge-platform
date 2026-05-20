@@ -122,21 +122,20 @@ export default function GraphPage() {
               )}
             </button>
           )}
-          {currentUser && currentUser.role !== "admin" && (
+          {currentUser && (
             <button
               onClick={() => router.push("/profile")}
               className="flex items-center gap-2 text-xs text-gray-600 hover:text-gray-900"
               title="进入个人主页"
             >
               <Avatar user={currentUser} size={26} />
-              <span className="hidden md:block">{currentUser.nickname || currentUser.email}</span>
+              <span className="hidden md:flex items-center gap-1.5">
+                {currentUser.nickname || currentUser.email}
+                {currentUser.role === "admin" && (
+                  <span className="px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded text-[10px] font-medium">管理员</span>
+                )}
+              </span>
             </button>
-          )}
-          {currentUser?.role === "admin" && (
-            <span className="text-xs text-gray-400 hidden md:block">
-              {currentUser.email}
-              <span className="ml-1 px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded text-[10px] font-medium">管理员</span>
-            </span>
           )}
           <button
             onClick={() => { localStorage.removeItem("token"); setCurrentUser(null); router.push("/"); }}

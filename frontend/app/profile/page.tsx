@@ -7,13 +7,15 @@ import ProfileInfo from "@/components/profile/ProfileInfo";
 import ProfilePortfolio from "@/components/profile/ProfilePortfolio";
 import ProfileApplications from "@/components/profile/ProfileApplications";
 import ProfileBalance from "@/components/profile/ProfileBalance";
+import ProfileSettings from "@/components/profile/ProfileSettings";
 
-// 个人主页导航项；以后新增板块（如通知、设置）往这里加一条。
+// 个人主页导航项；以后新增板块（如通知）往这里加一条。
 const SECTIONS = [
   { key: "info", label: "个人资料", icon: "👤", render: () => <ProfileInfo /> },
   { key: "portfolio", label: "作品集", icon: "📁", render: () => <ProfilePortfolio /> },
   { key: "applications", label: "申请进度", icon: "📝", render: () => <ProfileApplications /> },
   { key: "balance", label: "账户余额", icon: "💰", render: () => <ProfileBalance /> },
+  { key: "settings", label: "设置", icon: "⚙️", render: () => <ProfileSettings /> },
 ];
 
 export default function ProfilePage() {
