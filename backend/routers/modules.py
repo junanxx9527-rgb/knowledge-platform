@@ -14,12 +14,42 @@ def _require_admin(user: models.User):
         raise HTTPException(status_code=403, detail="需要管理员权限")
 
 
+def _visible_to(module: models.Module, user: models.User) -> bool:
+    """模块对当前用户是否可见。
+      - 公共模块（owner=None）：所有登录用户可见
+      - 私有模块：仅 owner 自己可见（admin 也无法跨越用户私有边界）"""
+    if module.owner_user_id is None:
+        return True
+    return module.owner_user_id == user.id
+
+
+def _can_modify(module: models.Module, user: models.User) -> bool:
+    """用户能否修改该模块（标题/类型/价格/parent/位置/内容/删除）。
+      - 公共模块：仅 admin
+      - 私有模块：仅 owner 自己（admin 也不行——用户对自有私有模块有最高权限）"""
+    if module.owner_user_id is None:
+        return user.role == "admin"
+    return module.owner_user_id == user.id
+
+
+def _require_visible(module: models.Module, user: models.User):
+    if not _visible_to(module, user):
+        raise HTTPException(status_code=404, detail="模块不存在")
+
+
+def _require_modify(module: models.Module, user: models.User):
+    if not _can_modify(module, user):
+        raise HTTPException(status_code=403, detail="无权修改该模块")
+
+
 def _has_full_access(module: models.Module, user: models.User, db: Session) -> bool:
     """判断 user 是否能看到 module 的完整内容。
-    管理员、模块创建者、免费模块对所有人开放；付费模块需购买记录。"""
+    管理员、模块创建者、私有模块的 owner、免费模块对所有人开放；付费模块需购买记录。"""
     if user.role == "admin":
         return True
     if module.created_by == user.id:
+        return True
+    if module.owner_user_id == user.id:
         return True
     if (module.price or 0) <= 0:
         return True
@@ -53,6 +83,10 @@ def _effective_position(module: models.Module, user: models.User, db: Session) -
       - 都不命中：回退 admin 全局位置
     这样 admin 后续新加的模块会自然出现在用户自定义视图里的"应有位置"上。"""
     if user.role == "admin":
+        return module.pos_x, module.pos_y
+
+    # 私有模块：owner 自己看的位置直接存在 Module.pos_x/y（无需 UserModulePosition）
+    if module.owner_user_id is not None:
         return module.pos_x, module.pos_y
 
     up = db.query(models.UserModulePosition).filter(
@@ -89,10 +123,12 @@ def _effective_position(module: models.Module, user: models.User, db: Session) -
 
 def _is_new_for(module: models.Module, user: models.User, db: Session) -> bool:
     """模块是否是当前用户视角下"新发布、还没看过"的。
-      - admin / 模块创建者：永远不是新
+      - admin / 模块创建者 / 私有模块的 owner：永远不是新
       - 其他用户：UserModuleSeen 无记录即视为新（双击进详情页才会插记录）
     feature 上线时已对所有现存 (user×module) 回填，老模块不会误标为新。"""
     if user.role == "admin" or module.created_by == user.id:
+        return False
+    if module.owner_user_id == user.id:
         return False
     seen = db.query(models.UserModuleSeen).filter(
         models.UserModuleSeen.user_id == user.id,
@@ -123,16 +159,28 @@ def create_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_admin(current_user)
+    """创建模块：
+      - admin → 创建公共模块（owner_user_id=None），进入大图谱
+      - user  → 创建私有模块（owner_user_id=current_user.id），仅自己可见
+    父模块必须对当前用户可见；且不能挂到别人的私有模块下。"""
     data = body.model_dump(exclude_unset=True)
     if "id" not in data or data["id"] is None:
         from ..models import new_uuid
         data["id"] = new_uuid()
-    module = models.Module(**data, created_by=current_user.id)
+
+    # 校验 parent_id 可见性
+    parent_id = data.get("parent_id")
+    if parent_id:
+        parent = db.query(models.Module).filter(models.Module.id == parent_id).first()
+        if not parent or not _visible_to(parent, current_user):
+            raise HTTPException(status_code=404, detail="父模块不存在")
+
+    owner_user_id = None if current_user.role == "admin" else current_user.id
+    module = models.Module(**data, created_by=current_user.id, owner_user_id=owner_user_id)
     db.add(module)
     db.commit()
     db.refresh(module)
-    return module
+    return _serialize(module, current_user, db)
 
 
 @router.get("", response_model=list[schemas.ModuleOut])
@@ -140,9 +188,18 @@ def list_modules(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    # 所有登录用户均可查看完整图谱；付费未解锁的模块 content 仅返回试看片段
-    modules = db.query(models.Module).all()
-    return [_serialize(m, current_user, db) for m in modules]
+    """返回当前用户可见的模块：
+      - admin：仅公共模块（owner=None），不越界看任何用户私有数据
+      - user：公共模块 + 自己的私有模块"""
+    q = db.query(models.Module)
+    if current_user.role == "admin":
+        q = q.filter(models.Module.owner_user_id.is_(None))
+    else:
+        q = q.filter(
+            (models.Module.owner_user_id.is_(None)) |
+            (models.Module.owner_user_id == current_user.id)
+        )
+    return [_serialize(m, current_user, db) for m in q.all()]
 
 
 @router.delete("/positions/mine")
@@ -170,6 +227,7 @@ def get_module(
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
+    _require_visible(module, current_user)
     # 付费门槛：未解锁时 content 截断为试看片段，locked=True
     return _serialize(module, current_user, db)
 
@@ -180,11 +238,15 @@ def purchase_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """用虚拟余额购买（解锁）一个付费模块。"""
+    """用虚拟余额购买（解锁）一个付费模块。私有模块仅 owner 自己可见，无购买场景。"""
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
+    _require_visible(module, current_user)
 
+    if module.owner_user_id is not None:
+        # 私有模块对 owner 自己就是完整内容，对其他人不可见——不存在购买场景
+        raise HTTPException(status_code=400, detail="私有模块无需购买")
     if current_user.role == "admin" or module.created_by == current_user.id:
         raise HTTPException(status_code=400, detail="你已拥有该模块的完整访问权限")
     if (module.price or 0) <= 0:
@@ -221,16 +283,25 @@ def update_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
-    for k, v in body.model_dump(exclude_unset=True).items():
+    _require_visible(module, current_user)
+    _require_modify(module, current_user)
+
+    updates = body.model_dump(exclude_unset=True)
+    # 如果改 parent_id：新 parent 必须对自己可见（防止挂到不可见模块上）
+    if "parent_id" in updates and updates["parent_id"]:
+        new_parent = db.query(models.Module).filter(models.Module.id == updates["parent_id"]).first()
+        if not new_parent or not _visible_to(new_parent, current_user):
+            raise HTTPException(status_code=404, detail="目标父模块不存在")
+
+    for k, v in updates.items():
         setattr(module, k, v)
     module.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(module)
-    return module
+    return _serialize(module, current_user, db)
 
 
 @router.put("/{module_id}/content", response_model=schemas.ModuleOut)
@@ -240,15 +311,16 @@ def update_content(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
+    _require_visible(module, current_user)
+    _require_modify(module, current_user)
     module.content = body.content
     module.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(module)
-    return module
+    return _serialize(module, current_user, db)
 
 
 @router.post("/{module_id}/seen", response_model=schemas.ModuleOut)
@@ -282,15 +354,24 @@ def update_position(
 ):
     """拖动保存位置：
       - admin → 写到 Module 全局表（影响所有人的默认布局）
-      - user  → 写到 UserModulePosition 私有表（仅自己可见），不动 Module"""
+      - user 自己的私有模块 → 直接写 Module 表（私有模块仅自己可见，无需走 UserModulePosition）
+      - user 操作公共模块 → 写 UserModulePosition 私有表（仅自己可见，不动 Module）"""
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
+    _require_visible(module, current_user)
 
     if current_user.role == "admin":
+        if module.owner_user_id is not None:
+            raise HTTPException(status_code=403, detail="无权操作他人私有模块")
+        module.pos_x = body.pos_x
+        module.pos_y = body.pos_y
+    elif module.owner_user_id == current_user.id:
+        # 用户对自己的私有模块：位置直接存 Module 表
         module.pos_x = body.pos_x
         module.pos_y = body.pos_y
     else:
+        # 公共模块的用户视图位置
         up = db.query(models.UserModulePosition).filter(
             models.UserModulePosition.user_id == current_user.id,
             models.UserModulePosition.module_id == module_id,
@@ -323,10 +404,17 @@ def _refund_pending_deposits(db: Session, module_id: str):
             applicant.balance = (applicant.balance or 0) + req.deposit_paid
 
 
-def _cascade_delete(db: Session, module_id: str):
+def _cascade_delete(db: Session, module_id: str, deleter: models.User, promote_to: str | None):
+    """递归级联删：
+      - 子节点 deleter 能改的 → 真删
+      - 不能改的（如 admin 删公共模块时挂在其下的用户私有模块）→ parent_id 升级到 promote_to，保留
+    """
     children = db.query(models.Module).filter(models.Module.parent_id == module_id).all()
     for child in children:
-        _cascade_delete(db, child.id)
+        if not _can_modify(child, deleter):
+            child.parent_id = promote_to
+            continue
+        _cascade_delete(db, child.id, deleter, promote_to)
         db.query(models.ModuleEdge).filter(
             (models.ModuleEdge.source_id == child.id) |
             (models.ModuleEdge.target_id == child.id)
@@ -351,13 +439,14 @@ def delete_module(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    _require_admin(current_user)
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
+    _require_visible(module, current_user)
+    _require_modify(module, current_user)
 
     if cascade:
-        _cascade_delete(db, module_id)
+        _cascade_delete(db, module_id, current_user, module.parent_id)
     else:
         # Orphan mode: promote direct children to root (or to grandparent)
         db.query(models.Module).filter(

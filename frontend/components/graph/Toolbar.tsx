@@ -17,8 +17,9 @@ export default function Toolbar() {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
 
-  // 仅管理员可见新建入口；普通用户为只读，无新建模块能力
-  if (currentUser?.role !== "admin") return null;
+  // 登录用户均可见：admin 创建的是公共模块（进大图谱），user 创建的是私有模块（仅自己可见）
+  if (!currentUser) return null;
+  const isAdmin = currentUser.role === "admin";
 
   async function handleCreate() {
     if (!title.trim()) return;
@@ -63,7 +64,14 @@ export default function Toolbar() {
 
       {open && (
         <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-4 w-64 flex flex-col gap-3">
-          <div className="font-semibold text-gray-700">新建模块</div>
+          <div className="font-semibold text-gray-700">
+            新建模块
+            {!isAdmin && (
+              <span className="ml-2 text-[10px] font-normal text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
+                个人
+              </span>
+            )}
+          </div>
 
           <input
             autoFocus
@@ -99,6 +107,11 @@ export default function Toolbar() {
               placeholder="0"
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
             />
+            {!isAdmin && (
+              <p className="text-[10px] text-gray-400 mt-1 leading-tight">
+                私有模块仅你自己可见，定价目前无实际效果。
+              </p>
+            )}
           </div>
 
           <div className="flex gap-2">
@@ -118,7 +131,9 @@ export default function Toolbar() {
           </div>
 
           <p className="text-xs text-gray-400">
-            拖拽节点到另一节点内建立层级 · 拖出则解除层级 · 右键节点查看更多操作
+            {isAdmin
+              ? "拖拽节点到另一节点内建立层级 · 拖出则解除层级 · 右键节点查看更多操作"
+              : "你创建的模块仅自己可见 · 可拖到公共模块下建立层级 · 右键查看更多操作"}
           </p>
         </div>
       )}

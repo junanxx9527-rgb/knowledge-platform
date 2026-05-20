@@ -15,6 +15,8 @@ def _run_migrations():
             "ALTER TABLE users ADD COLUMN balance REAL NOT NULL DEFAULT 0",
             "ALTER TABLE iteration_requests ADD COLUMN deposit_paid REAL NOT NULL DEFAULT 0",
             "ALTER TABLE iteration_requests ADD COLUMN deposit_refunded INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE modules ADD COLUMN owner_user_id TEXT",
+            "ALTER TABLE module_edges ADD COLUMN owner_user_id TEXT",
         ]:
             try:
                 conn.execute(text(sql))

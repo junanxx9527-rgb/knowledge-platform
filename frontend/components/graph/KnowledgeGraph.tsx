@@ -109,8 +109,14 @@ export default function KnowledgeGraph() {
     currentUser,
   } = useGraphStore();
 
-  // 仅管理员可编辑图谱；普通用户为只读浏览
+  // admin 可编辑公共图谱；普通用户对自己私有模块享有最高权限，对公共模块只读
   const isAdmin = currentUser?.role === "admin";
+  // 当前节点是否是「我自己的私有模块」（owner=自己）。后端只下发我可见的模块，
+  // 故 owner 非空必然=我。
+  const isOwnedById = useCallback(
+    (nodeId: string) => !!modules.find((m) => m.id === nodeId)?.owner_user_id,
+    [modules],
+  );
 
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
 
@@ -165,16 +171,20 @@ export default function KnowledgeGraph() {
 
     return topoSort(modules).map((m) => {
       const isParent = (childrenByParent[m.id] ?? []).length > 0;
+      const isOwned = !!m.owner_user_id;  // 当前用户的私有模块（后端已过滤——能看到说明是自己的）
+      // 拖动 extent 规则：
+      //   - admin：完全自由（可拖出父框触发解套）
+      //   - user 拖自己私有模块：完全自由（user 对私有模块有最高权限，包括逻辑父子调整）
+      //   - user 拖公共模块：锁在父框内（仅改自己视图位置，不能动逻辑父子）
+      const canFullyDrag = isAdmin || isOwned;
       return {
         id: m.id,
         type: "module" as const,
         position: { x: m.pos_x, y: m.pos_y },
-        // 非 admin 拖动子模块时锁定在父模块边界内（逻辑父子关系不变，视觉也不脱离）；
-        // admin 不加 extent，仍可拖出父框来触发解套
         ...(m.parent_id
-          ? { parentNode: m.parent_id, ...(isAdmin ? {} : { extent: "parent" as const }) }
+          ? { parentNode: m.parent_id, ...(canFullyDrag ? {} : { extent: "parent" as const }) }
           : {}),
-        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new },
+        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new, isOwned },
         style: isParent ? { width: computedW[m.id], height: computedH[m.id] } : undefined,
         zIndex: m.parent_id ? 10 : 0,
       };
@@ -226,8 +236,8 @@ export default function KnowledgeGraph() {
   }, [popUndo, popRedo]);
 
   // ── Drag stop: handle nest / un-nest / save position ─────────────────
-  // admin 走完整逻辑（嵌套 / 解套 / 存位置）；用户走精简逻辑——只存自己私有的位置，
-  // 不动 parent_id，也不会因拖出父容器而解除父子关系（逻辑关系仅 admin 可改）
+  // 完整逻辑（嵌套 / 解套 / 存位置）：admin 操作公共模块、user 操作自己私有模块
+  // 精简逻辑（只存私有视图位置、不动 parent_id）：user 操作公共模块
   const onNodeDragStop: NodeDragHandler = useCallback(
     async (_, draggedNode) => {
       if (!rfInstance) return;
@@ -240,9 +250,11 @@ export default function KnowledgeGraph() {
       const prevPosX = storeMod?.pos_x ?? 0;
       const prevPosY = storeMod?.pos_y ?? 0;
 
-      // 用户视角：只保存位置（parent-relative 或绝对均由 ReactFlow 自带的 position 决定），
-      // 永不触发 parent_id 变化。子模块若被拖出父容器，仍在逻辑上保持子节点，仅视觉外移。
-      if (!isAdmin) {
+      const draggedIsOwned = !!storeMod?.owner_user_id;
+      const canFullyDrag = isAdmin || draggedIsOwned;
+
+      // 公共模块对 user：只保存位置（私有视图），永不触发 parent_id 变化
+      if (!canFullyDrag) {
         const { x, y } = draggedNode.position;
         if (Math.round(x) === prevPosX && Math.round(y) === prevPosY) return;
         storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
@@ -363,6 +375,19 @@ export default function KnowledgeGraph() {
     [rfInstance, storeUpdateModule, modules, pushHistory, isAdmin]
   );
 
+  // ── Edge 删除可见性：判断当前用户是否能删某条边 ────────────────────
+  // - 公共连线（owner=null）：仅 admin 可删
+  // - 私有连线（owner=user.id）：仅 owner 自己可删
+  const canDeleteEdge = useCallback(
+    (edgeId: string) => {
+      const e = storeEdges.find((ee) => ee.id === edgeId);
+      if (!e) return false;
+      if (e.owner_user_id === null) return isAdmin;
+      return e.owner_user_id === currentUser?.id;
+    },
+    [storeEdges, isAdmin, currentUser],
+  );
+
   // ── Connect (draw dependency edge) ───────────────────────────────────
   const onConnect = useCallback(
     async (connection: Connection) => {
@@ -389,6 +414,7 @@ export default function KnowledgeGraph() {
   // ── Double-click edge → delete ────────────────────────────────────────
   const onEdgeDoubleClick: EdgeMouseHandler = useCallback(
     async (_, edge) => {
+      if (!canDeleteEdge(edge.id)) return;  // 没权限的边静默忽略双击
       if (!confirm("删除这条连线？")) return;
       const deletedEdge = storeEdges.find((e) => e.id === edge.id);
       await deleteEdge(edge.id);
@@ -406,7 +432,7 @@ export default function KnowledgeGraph() {
         });
       }
     },
-    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory]
+    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory, canDeleteEdge]
   );
 
   const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
@@ -581,14 +607,14 @@ export default function KnowledgeGraph() {
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={isAdmin ? onConnect : undefined}
+        onConnect={onConnect}
         onNodeDragStop={onNodeDragStop}
-        onEdgeDoubleClick={isAdmin ? onEdgeDoubleClick : undefined}
+        onEdgeDoubleClick={onEdgeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
         onInit={setRfInstance}
         nodesDraggable={true}
-        nodesConnectable={isAdmin}
+        nodesConnectable={true}
         zoomOnDoubleClick={false}
         fitView
         deleteKeyCode={null}
@@ -597,6 +623,7 @@ export default function KnowledgeGraph() {
         <Controls />
         <MiniMap
           nodeColor={(n) => {
+            if (n.data?.isOwned) return "#a7f3d0";  // 私有模块：绿
             const t = n.data?.module_type;
             if (t === "tool") return "#bfdbfe";
             if (t === "skill") return "#fde68a";
@@ -610,6 +637,7 @@ export default function KnowledgeGraph() {
         <ContextMenu
           {...contextMenu}
           isAdmin={isAdmin}
+          isOwned={isOwnedById(contextMenu.nodeId)}
           locked={modules.find((m) => m.id === contextMenu.nodeId)?.locked}
           onClose={() => setContextMenu(null)}
           onDeleteSelf={() => handleDeleteSelf(contextMenu.nodeId, contextMenu.nodeTitle)}

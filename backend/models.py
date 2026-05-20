@@ -19,7 +19,10 @@ class User(Base):
     balance: Mapped[float] = mapped_column(Float, default=0.0)       # 虚拟钱包余额
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    modules: Mapped[list["Module"]] = relationship("Module", back_populates="creator")
+    # Module 有两个 FK 指向 users（created_by 与 owner_user_id），显式锚定到 created_by
+    modules: Mapped[list["Module"]] = relationship(
+        "Module", back_populates="creator", foreign_keys="Module.created_by"
+    )
 
 
 class Module(Base):
@@ -37,10 +40,12 @@ class Module(Base):
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
     pos_x: Mapped[float] = mapped_column(Float, default=0.0)          # 图谱中的 x 坐标
     pos_y: Mapped[float] = mapped_column(Float, default=0.0)          # 图谱中的 y 坐标
+    # NULL = 公共模块（admin 大图谱）；非 NULL = 该用户的私有模块（仅 owner 自己可见与操作）
+    owner_user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    creator: Mapped["User"] = relationship("User", back_populates="modules")
+    creator: Mapped["User"] = relationship("User", back_populates="modules", foreign_keys=[created_by])
     children: Mapped[list["Module"]] = relationship("Module", foreign_keys=[parent_id])
 
     # 出发的依赖边（本模块是前置）
@@ -60,6 +65,8 @@ class ModuleEdge(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
     source_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
     target_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
+    # NULL = 公共连线（所有人可见，admin 创建）；非 NULL = 该用户私有连线（仅 owner 自己可见）
+    owner_user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     source: Mapped["Module"] = relationship("Module", foreign_keys=[source_id], back_populates="out_edges")

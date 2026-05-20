@@ -11,6 +11,9 @@ const TYPE_COLOR: Record<string, string> = {
   principle: "bg-purple-100 border-purple-400",
 };
 
+// 私有模块（用户自建）统一绿色，与公共模块明显区分
+const OWNED_COLOR = "bg-emerald-100 border-emerald-500";
+
 const TYPE_LABEL: Record<string, string> = {
   tool: "工具",
   skill: "技能",
@@ -48,7 +51,10 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   }
 
   const isRenaming = renamingId === id;
-  const colorClass = TYPE_COLOR[data.module_type] ?? "bg-gray-100 border-gray-400";
+  // 私有模块（owner != null）一律绿色；公共模块按 type 用蓝/琥珀/紫
+  const colorClass = data.isOwned
+    ? OWNED_COLOR
+    : (TYPE_COLOR[data.module_type] ?? "bg-gray-100 border-gray-400");
 
   const [renameVal, setRenameVal] = useState<string>(data.title);
   const renameRef = useRef<HTMLInputElement>(null);
@@ -117,7 +123,12 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
             />
           )}
           <div className="flex items-center justify-between gap-2 mb-0.5">
-            <span className="text-xs text-gray-500">
+            <span className="text-xs text-gray-500 flex items-center gap-1">
+              {data.isOwned && (
+                <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 leading-tight">
+                  个人
+                </span>
+              )}
               {TYPE_LABEL[data.module_type] ?? data.module_type}
             </span>
             <PriceBadge price={data.price} locked={data.locked} />
@@ -161,7 +172,12 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
       <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
 
       <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-xs text-gray-500">
+        <span className="text-xs text-gray-500 flex items-center gap-1">
+          {data.isOwned && (
+            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 leading-tight">
+              个人
+            </span>
+          )}
           {TYPE_LABEL[data.module_type] ?? data.module_type}
         </span>
         <PriceBadge price={data.price} locked={data.locked} />

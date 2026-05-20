@@ -37,9 +37,6 @@ export default function ModulePage() {
   const currentUser = useGraphStore((s) => s.currentUser);
   const setCurrentUser = useGraphStore((s) => s.setCurrentUser);
 
-  // 仅管理员可修改；普通用户只能进入页面查看内容
-  const canModify = currentUser?.role === "admin";
-
   const [module, setModule] = useState<Module | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string>("");
@@ -50,6 +47,11 @@ export default function ModulePage() {
   // 购买流程状态
   const [purchasing, setPurchasing] = useState(false);
   const [purchaseError, setPurchaseError] = useState("");
+
+  // admin 可改公共模块；user 可改自己的私有模块；其余只读浏览
+  const canModify =
+    currentUser?.role === "admin" ||
+    (!!module?.owner_user_id && module.owner_user_id === currentUser?.id);
 
   // 加载模块数据（只在 id 变化时运行）
   useEffect(() => {

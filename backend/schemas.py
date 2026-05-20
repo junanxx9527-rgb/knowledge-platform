@@ -76,6 +76,7 @@ class ModuleOut(BaseModel):
     content: Any | None
     price: float
     created_by: str
+    owner_user_id: str | None = None  # NULL=公共模块；非 NULL=该用户的私有模块
     version: int
     is_published: bool
     pos_x: float
@@ -100,6 +101,7 @@ class EdgeOut(BaseModel):
     id: str
     source_id: str
     target_id: str
+    owner_user_id: str | None = None  # NULL=公共连线；非 NULL=该用户私有连线
     created_at: datetime
 
     model_config = {"from_attributes": True}

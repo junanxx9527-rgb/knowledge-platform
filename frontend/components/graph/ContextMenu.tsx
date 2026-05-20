@@ -7,6 +7,7 @@ interface Props {
   x: number;
   y: number;
   isAdmin: boolean;
+  isOwned?: boolean;         // 非管理员：当前节点是否是「自己的私有模块」（有最高权限）
   locked?: boolean;          // 非管理员：模块内容是否锁定（锁定则不能申请迭代）
   onClose: () => void;
   onDeleteSelf: () => void;
@@ -18,9 +19,11 @@ interface Props {
 }
 
 export default function ContextMenu({
-  x, y, isAdmin, locked, onClose,
+  x, y, isAdmin, isOwned, locked, onClose,
   onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings, onRequestIteration,
 }: Props) {
+  // 用户对自己私有模块享有与 admin 同款的全套菜单（添加下级/重命名/设置/删除）
+  const showFullMenu = isAdmin || isOwned;
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -65,7 +68,7 @@ export default function ContextMenu({
       className="fixed z-[1000] bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[192px] select-none"
       style={{ left: pos.x, top: pos.y }}
     >
-      {isAdmin ? (
+      {showFullMenu ? (
         <>
           <button
             onClick={onAddChild}

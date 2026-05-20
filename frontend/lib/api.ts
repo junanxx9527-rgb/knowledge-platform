@@ -58,6 +58,7 @@ export interface Module {
   content: unknown;
   price: number;
   created_by: string;
+  owner_user_id: string | null;   // null=公共模块；非 null=该用户的私有模块
   version: number;
   is_published: boolean;
   pos_x: number;
@@ -174,6 +175,7 @@ export interface Edge {
   id: string;
   source_id: string;
   target_id: string;
+  owner_user_id: string | null;   // null=公共连线；非 null=该用户私有连线
   created_at: string;
 }
 
