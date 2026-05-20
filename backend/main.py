@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from .database import engine
 from . import models
-from .routers import auth, modules, edges, admin, wallet, iterations
+from .routers import auth, modules, edges, admin, wallet, iterations, users
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -59,6 +59,7 @@ _STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
 app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(modules.router)
 app.include_router(edges.router)
 app.include_router(admin.router)

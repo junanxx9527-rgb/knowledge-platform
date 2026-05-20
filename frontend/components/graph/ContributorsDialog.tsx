@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { getModuleContributors } from "@/lib/api";
 import type { ModuleContributor, ModuleContributors } from "@/lib/api";
+import Avatar from "@/components/Avatar";
+import { useGraphStore } from "@/lib/store";
 
 interface Props {
   moduleId: string;
@@ -23,42 +26,33 @@ function percentText(p: number | null): string {
   return p === null || p === undefined ? "—" : `${(p * 100).toFixed(1)}%`;
 }
 
-/** 头像：取 email 首字母大写作占位。后期可换真实头像。 */
-function Avatar({ email, role }: { email: string; role: "creator" | "iterator" }) {
-  const initial = (email || "?").trim().charAt(0).toUpperCase();
-  const cls =
-    role === "creator"
-      ? "bg-emerald-100 text-emerald-700 border-emerald-300"
-      : "bg-blue-100 text-blue-700 border-blue-300";
-  return (
-    <div
-      className={`w-9 h-9 rounded-full border flex items-center justify-center text-sm font-semibold shrink-0 ${cls}`}
-    >
-      {initial}
-    </div>
-  );
-}
-
 function ContributorRow({
   c,
   onContextMenu,
+  onOpenProfile,
+  isSelf,
 }: {
   c: ModuleContributor;
   onContextMenu: (e: React.MouseEvent, c: ModuleContributor) => void;
+  onOpenProfile: (c: ModuleContributor) => void;
+  isSelf: boolean;
 }) {
+  const tip = isSelf ? "进入我的主页" : "进入 TA 的主页";
   return (
     <div
       onContextMenu={(e) => onContextMenu(e, c)}
-      className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-gray-50 cursor-context-menu select-none"
+      onClick={() => onOpenProfile(c)}
+      title={tip}
+      className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-gray-50 cursor-pointer select-none"
     >
-      <Avatar email={c.email} role={c.role} />
+      <Avatar
+        user={{ email: c.email, avatar_url: c.avatar_url, nickname: c.nickname }}
+        size={36}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span
-            className="text-sm font-medium text-gray-800 truncate"
-            title="用户主页（建设中）"
-          >
-            {c.email}
+          <span className="text-sm font-medium text-gray-800 truncate hover:text-blue-600">
+            {c.nickname || c.email}
           </span>
           <span className="text-xs text-gray-400 shrink-0">{fmt(c.at)}</span>
         </div>
@@ -71,10 +65,17 @@ function ContributorRow({
 }
 
 export default function ContributorsDialog({ moduleId, moduleTitle, onClose }: Props) {
+  const router = useRouter();
+  const currentUser = useGraphStore((s) => s.currentUser);
   const [data, setData] = useState<ModuleContributors | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState<{ x: number; y: number; contributor: ModuleContributor } | null>(null);
   const [viewing, setViewing] = useState<ModuleContributor | null>(null);
+
+  function goProfile(c: ModuleContributor) {
+    if (currentUser?.id === c.user_id) router.push("/profile");
+    else router.push(`/profile/${c.user_id}`);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -134,7 +135,12 @@ export default function ContributorsDialog({ moduleId, moduleTitle, onClose }: P
             <>
               <div className="mb-3">
                 <div className="text-xs font-semibold text-gray-500 px-1 mb-1">🌱 铸块者</div>
-                <ContributorRow c={data.creator} onContextMenu={openRowMenu} />
+                <ContributorRow
+                  c={data.creator}
+                  onContextMenu={openRowMenu}
+                  onOpenProfile={goProfile}
+                  isSelf={currentUser?.id === data.creator.user_id}
+                />
               </div>
 
               <div className="mb-3">
@@ -152,6 +158,8 @@ export default function ContributorsDialog({ moduleId, moduleTitle, onClose }: P
                         key={it.iteration_id ?? it.user_id}
                         c={it}
                         onContextMenu={openRowMenu}
+                        onOpenProfile={goProfile}
+                        isSelf={currentUser?.id === it.user_id}
                       />
                     ))}
                   </div>
@@ -159,7 +167,7 @@ export default function ContributorsDialog({ moduleId, moduleTitle, onClose }: P
               </div>
 
               <div className="text-[11px] text-gray-400 text-center pt-2 leading-relaxed">
-                💡 右键任一行可「查看详情」 · 名字点击跳转用户主页（建设中）
+                💡 点击任一行进入 TA 的主页 · 右键可「查看详情」
               </div>
             </>
           )}

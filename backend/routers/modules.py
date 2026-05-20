@@ -250,6 +250,8 @@ def list_module_contributors(
     creator = schemas.ModuleContributorOut(
         user_id=module.created_by,
         email=creator_user.email if creator_user else "(用户已删除)",
+        nickname=creator_user.nickname if creator_user else None,
+        avatar_url=creator_user.avatar_url if creator_user else None,
         role="creator",
         at=module.created_at,
     )
@@ -268,6 +270,8 @@ def list_module_contributors(
         schemas.ModuleContributorOut(
             user_id=u.id,
             email=u.email,
+            nickname=u.nickname,
+            avatar_url=u.avatar_url,
             role="iterator",
             at=ir.reviewed_at or ir.created_at,
             intro=ir.intro,

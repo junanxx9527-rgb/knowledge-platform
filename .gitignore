@@ -13,6 +13,9 @@ env/
 *.db
 *.sqlite3
 
+# User uploads (avatars etc.) — backend/static/ is auto-created at runtime
+backend/static/
+
 # Next.js
 frontend/.next/
 frontend/out/

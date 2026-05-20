@@ -51,6 +51,43 @@ export const uploadAvatar = (file: File) => {
   });
 };
 
+// ---- Public user profile（他人主页可见的公开信息）----
+export interface PublicUser {
+  id: string;
+  email: string;
+  role: "admin" | "user";
+  nickname: string | null;
+  avatar_url: string | null;
+  created_at: string;
+}
+
+export interface PublicModuleSummary {
+  id: string;
+  title: string;
+  module_type: "tool" | "skill" | "principle";
+  owner_user_id: string | null;   // null=公共模块（可点开）；非 null=私有模块（他人只能看标题）
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicIteratedItem {
+  module_id: string;
+  module_title: string;
+  intro: string;
+  reviewed_at: string | null;
+}
+
+export interface PublicPortfolio {
+  created: PublicModuleSummary[];
+  iterated: PublicIteratedItem[];
+}
+
+export const getPublicUser = (userId: string) =>
+  api.get<PublicUser>(`/users/${userId}`);
+
+export const getPublicPortfolio = (userId: string) =>
+  api.get<PublicPortfolio>(`/users/${userId}/portfolio`);
+
 // ---- Admin ----
 export const listUsers = () => api.get<CurrentUser[]>("/admin/users");
 
@@ -134,6 +171,8 @@ export const purchaseModule = (id: string) =>
 export interface ModuleContributor {
   user_id: string;
   email: string;
+  nickname: string | null;
+  avatar_url: string | null;
   role: "creator" | "iterator";
   at: string;                            // creator → 模块创建时间；iterator → reviewed_at
   intro: string | null;                  // 仅 iterator 有

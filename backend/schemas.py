@@ -41,6 +41,41 @@ class ProfileUpdate(BaseModel):
     nickname: str | None = Field(default=None, max_length=32, description="昵称，留空 / 全空白即清空")
 
 
+class PublicUserOut(BaseModel):
+    """对其他用户公开的用户资料：不含 balance 等私密字段。"""
+    id: str
+    email: str
+    role: str
+    nickname: str | None = None
+    avatar_url: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PublicModuleSummary(BaseModel):
+    """对外公开的作品集模块条目：仅元数据，不含 content / price 等。"""
+    id: str
+    title: str
+    module_type: str
+    owner_user_id: str | None     # None = 公共模块（可点开）；非 None = 私有模块（他人只能看标题）
+    created_at: datetime
+    updated_at: datetime
+
+
+class PublicIteratedItem(BaseModel):
+    """对外公开的一条已通过迭代记录。"""
+    module_id: str
+    module_title: str
+    intro: str
+    reviewed_at: datetime | None
+
+
+class PublicPortfolioOut(BaseModel):
+    created: list[PublicModuleSummary]
+    iterated: list[PublicIteratedItem]
+
+
 # ---- Module ----
 
 class ModuleCreate(BaseModel):
@@ -209,6 +244,8 @@ class ModuleContributorOut(BaseModel):
     """模块的一位贡献者（铸块者或某次通过的迭代者）。"""
     user_id: str
     email: str
+    nickname: str | None = None            # 用户昵称，若空前端回退邮箱
+    avatar_url: str | None = None          # 用户头像 URL
     role: str                              # "creator" | "iterator"
     at: datetime                           # creator → module.created_at; iterator → reviewed_at
     intro: str | None = None               # 仅 iterator 有；creator 为 None
