@@ -16,6 +16,7 @@ import "reactflow/dist/style.css";
 import ModuleNode from "./ModuleNode";
 import ContextMenu from "./ContextMenu";
 import IterationDialog from "./IterationDialog";
+import ContributorsDialog from "./ContributorsDialog";
 import { useGraphStore } from "@/lib/store";
 import {
   createEdge,
@@ -137,6 +138,9 @@ export default function KnowledgeGraph() {
 
   // 用户「申请迭代」对话框：目标模块 id
   const [iterationFor, setIterationFor] = useState<string | null>(null);
+
+  // 「查看模块详情」对话框：目标模块 id
+  const [contributorsFor, setContributorsFor] = useState<string | null>(null);
 
   // ── Convert store modules → ReactFlow nodes ──────────────────────────
   function buildRfNodes() {
@@ -395,6 +399,10 @@ export default function KnowledgeGraph() {
       try {
         const res = await createEdge(connection.source, connection.target);
         const newEdge = res.data;
+        // 后端对重复连线会返回已存在的边（同 ID），此时跳过本地 add 和 history，
+        // 否则会出现两条同 ID 的边触发 React 的 duplicate key 警告。
+        const alreadyExists = useGraphStore.getState().edges.some((e) => e.id === newEdge.id);
+        if (alreadyExists) return;
         storeAddEdge(newEdge);
         pushHistory({
           undo: async () => {
@@ -527,6 +535,11 @@ export default function KnowledgeGraph() {
     setContextMenu(null);
   }
 
+  function handleViewContributors(nodeId: string) {
+    setContributorsFor(nodeId);
+    setContextMenu(null);
+  }
+
   function handlePriceSettings(nodeId: string) {
     const mod = modules.find((m) => m.id === nodeId);
     setPriceInput(String(mod?.price ?? 0));
@@ -616,6 +629,7 @@ export default function KnowledgeGraph() {
         nodesDraggable={true}
         nodesConnectable={true}
         zoomOnDoubleClick={false}
+        connectionRadius={60}
         fitView
         deleteKeyCode={null}
       >
@@ -646,6 +660,7 @@ export default function KnowledgeGraph() {
           onRename={() => handleRename(contextMenu.nodeId)}
           onPriceSettings={() => handlePriceSettings(contextMenu.nodeId)}
           onRequestIteration={() => handleRequestIteration(contextMenu.nodeId)}
+          onViewContributors={() => handleViewContributors(contextMenu.nodeId)}
         />
       )}
 
@@ -653,6 +668,18 @@ export default function KnowledgeGraph() {
         const m = modules.find((mm) => mm.id === iterationFor);
         if (!m) return null;
         return <IterationDialog module={m} onClose={() => setIterationFor(null)} />;
+      })()}
+
+      {contributorsFor && (() => {
+        const m = modules.find((mm) => mm.id === contributorsFor);
+        if (!m) return null;
+        return (
+          <ContributorsDialog
+            moduleId={m.id}
+            moduleTitle={m.title}
+            onClose={() => setContributorsFor(null)}
+          />
+        );
       })()}
 
       {addingChildTo && (

@@ -38,3 +38,14 @@ body {
   color: inherit;
   padding: 0;
 }
+
+/* React Flow handle：视觉保持小圆点，命中区域用透明伪元素扩到 ~36px，
+   连线时不必精确点到圆点上。注意：不能改 .react-flow__handle 的 position
+   （它本身就是 absolute），直接用 ::before 即可——absolute 也是定位上下文。 */
+.react-flow__handle::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: transparent;
+}

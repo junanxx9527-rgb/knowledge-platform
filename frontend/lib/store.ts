@@ -125,7 +125,8 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
       edges: s.edges.filter((e) => e.source_id !== id && e.target_id !== id),
     })),
 
-  addEdge: (e) => set((s) => ({ edges: [...s.edges, e] })),
+  addEdge: (e) =>
+    set((s) => (s.edges.some((ee) => ee.id === e.id) ? {} : { edges: [...s.edges, e] })),
 
   removeEdge: (id) =>
     set((s) => ({ edges: s.edges.filter((e) => e.id !== id) })),

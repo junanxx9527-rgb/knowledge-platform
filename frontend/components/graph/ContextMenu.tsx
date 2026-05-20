@@ -16,11 +16,13 @@ interface Props {
   onRename: () => void;
   onPriceSettings: () => void;
   onRequestIteration: () => void;
+  onViewContributors: () => void;
 }
 
 export default function ContextMenu({
   x, y, isAdmin, isOwned, locked, onClose,
   onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings, onRequestIteration,
+  onViewContributors,
 }: Props) {
   // 用户对自己私有模块享有与 admin 同款的全套菜单（添加下级/重命名/设置/删除）
   const showFullMenu = isAdmin || isOwned;
@@ -108,6 +110,16 @@ export default function ContextMenu({
                   <span className="text-base">💰</span>
                   模块价格设置
                 </button>
+                {/* 私有模块只有 owner 一人，没必要看贡献者列表；其余（admin 看公共）展示 */}
+                {!isOwned && (
+                  <button
+                    onClick={onViewContributors}
+                    className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+                  >
+                    <span className="text-base">👥</span>
+                    查看模块详情
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -129,6 +141,13 @@ export default function ContextMenu({
         </>
       ) : (
         <>
+          <button
+            onClick={onViewContributors}
+            className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+          >
+            <span className="text-base">👥</span>
+            查看模块详情
+          </button>
           <button
             onClick={locked ? undefined : onRequestIteration}
             disabled={locked}

@@ -232,6 +232,51 @@ def get_module(
     return _serialize(module, current_user, db)
 
 
+@router.get("/{module_id}/contributors", response_model=schemas.ModuleContributorsOut)
+def list_module_contributors(
+    module_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """返回模块的铸块者 + 所有 approved 状态的迭代者。
+    可见性：和 get_module 一致——模块对当前用户可见才允许查阅。"""
+    module = db.query(models.Module).filter(models.Module.id == module_id).first()
+    if not module:
+        raise HTTPException(status_code=404, detail="模块不存在")
+    _require_visible(module, current_user)
+
+    creator_user = db.query(models.User).filter(models.User.id == module.created_by).first()
+    creator = schemas.ModuleContributorOut(
+        user_id=module.created_by,
+        email=creator_user.email if creator_user else "(用户已删除)",
+        role="creator",
+        at=module.created_at,
+    )
+
+    rows = (
+        db.query(models.IterationRequest, models.User)
+        .join(models.User, models.IterationRequest.user_id == models.User.id)
+        .filter(
+            models.IterationRequest.module_id == module_id,
+            models.IterationRequest.status == "approved",
+        )
+        .order_by(models.IterationRequest.reviewed_at.asc().nullslast())
+        .all()
+    )
+    iterators = [
+        schemas.ModuleContributorOut(
+            user_id=u.id,
+            email=u.email,
+            role="iterator",
+            at=ir.reviewed_at or ir.created_at,
+            intro=ir.intro,
+            iteration_id=ir.id,
+        )
+        for ir, u in rows
+    ]
+    return schemas.ModuleContributorsOut(creator=creator, iterators=iterators)
+
+
 @router.post("/{module_id}/purchase", response_model=schemas.ModuleOut)
 def purchase_module(
     module_id: str,

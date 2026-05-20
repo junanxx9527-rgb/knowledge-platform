@@ -180,3 +180,21 @@ class IterationBatchDelete(BaseModel):
 class IterationPendingCount(BaseModel):
     """待审核迭代申请数量，供后台红点提醒使用。"""
     count: int = 0
+
+
+# ---- Module Contributors ----
+
+class ModuleContributorOut(BaseModel):
+    """模块的一位贡献者（铸块者或某次通过的迭代者）。"""
+    user_id: str
+    email: str
+    role: str                              # "creator" | "iterator"
+    at: datetime                           # creator → module.created_at; iterator → reviewed_at
+    intro: str | None = None               # 仅 iterator 有；creator 为 None
+    iteration_id: str | None = None        # 仅 iterator 有
+    contribution_percent: float | None = None  # 后期接公式计算；当前为 None（前端显示占位符）
+
+
+class ModuleContributorsOut(BaseModel):
+    creator: ModuleContributorOut
+    iterators: list[ModuleContributorOut]

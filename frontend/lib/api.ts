@@ -107,6 +107,25 @@ export const deleteModule = (id: string, cascade = true) =>
 export const purchaseModule = (id: string) =>
   api.post<Module>(`/modules/${id}/purchase`);
 
+// ---- Module Contributors ----
+export interface ModuleContributor {
+  user_id: string;
+  email: string;
+  role: "creator" | "iterator";
+  at: string;                            // creator → 模块创建时间；iterator → reviewed_at
+  intro: string | null;                  // 仅 iterator 有
+  iteration_id: string | null;           // 仅 iterator 有
+  contribution_percent: number | null;   // 后期接公式；当前为 null（前端显示占位符）
+}
+
+export interface ModuleContributors {
+  creator: ModuleContributor;
+  iterators: ModuleContributor[];
+}
+
+export const getModuleContributors = (id: string) =>
+  api.get<ModuleContributors>(`/modules/${id}/contributors`);
+
 // ---- Wallet ----
 export interface Purchase {
   id: string;
