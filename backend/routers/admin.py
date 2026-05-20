@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
+from ..wallet_ledger import record_tx, TX_ADMIN_GRANT
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -54,6 +55,8 @@ def grant_balance(
     if new_balance < 0:
         raise HTTPException(status_code=400, detail="扣减后余额不能为负")
     user.balance = new_balance
+    note = "管理员发放" if body.amount > 0 else "管理员扣减"
+    record_tx(db, user, TX_ADMIN_GRANT, body.amount, note=note)
     db.commit()
     db.refresh(user)
     return user

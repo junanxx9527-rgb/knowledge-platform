@@ -1,5 +1,7 @@
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from .database import engine
 from . import models
@@ -17,6 +19,8 @@ def _run_migrations():
             "ALTER TABLE iteration_requests ADD COLUMN deposit_refunded INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE modules ADD COLUMN owner_user_id TEXT",
             "ALTER TABLE module_edges ADD COLUMN owner_user_id TEXT",
+            "ALTER TABLE users ADD COLUMN nickname TEXT",
+            "ALTER TABLE users ADD COLUMN avatar_url TEXT",
         ]:
             try:
                 conn.execute(text(sql))
@@ -48,6 +52,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 静态资源（头像等）：托管 backend/static/ → /static/*
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_STATIC_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
 app.include_router(auth.router)
 app.include_router(modules.router)

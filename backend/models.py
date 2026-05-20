@@ -17,6 +17,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
     role: Mapped[str] = mapped_column(String, default="user")       # "admin" | "user"
     balance: Mapped[float] = mapped_column(Float, default=0.0)       # 虚拟钱包余额
+    nickname: Mapped[str | None] = mapped_column(String, nullable=True)     # 用户昵称（空时前端用邮箱前缀作回退）
+    avatar_url: Mapped[str | None] = mapped_column(String, nullable=True)   # 头像 URL（/static/avatars/{uid}.{ext}）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     # Module 有两个 FK 指向 users（created_by 与 owner_user_id），显式锚定到 created_by
@@ -117,6 +119,29 @@ class UserModuleSeen(Base):
     user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), primary_key=True)
     module_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), primary_key=True)
     seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class WalletTransaction(Base):
+    """统一的钱包流水：每次余额变动都写一条，便于用户在「余额」页查看完整明细。
+    type 取值：
+      - recharge        充值（amount > 0）
+      - purchase        购买模块（amount < 0）
+      - iteration_reward 迭代奖励（amount > 0）
+      - deposit_freeze   提交迭代申请冻结押金（amount < 0）
+      - deposit_refund   押金退还（amount > 0）；通过 / 驳回时管理员选择退还
+      - admin_grant      管理员调整余额（amount 任意正负）
+    """
+    __tablename__ = "wallet_transactions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), nullable=False, index=True)
+    type: Mapped[str] = mapped_column(String, nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)            # 有正负方向，直接反映余额变化
+    balance_after: Mapped[float] = mapped_column(Float, nullable=False)     # 此条流水后的余额，方便对账
+    ref_id: Mapped[str | None] = mapped_column(String, nullable=True)       # 关联资源 id：Purchase / IterationRequest / Module
+    ref_title: Mapped[str | None] = mapped_column(String, nullable=True)    # 关联模块标题等可读信息，列表展示用
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)           # 备注，如管理员调整原因
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
 class IterationRequest(Base):

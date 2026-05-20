@@ -2,6 +2,16 @@ import axios from "axios";
 
 const BASE = "http://localhost:8000";
 
+export const API_BASE = BASE;
+
+/** 把后端返回的相对路径（如 /static/avatars/xxx.png?v=abc）拼成完整 URL；
+ *  已经是绝对 URL 则原样返回。 */
+export function absoluteUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${BASE}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
 const api = axios.create({ baseURL: BASE });
 
 // 每次请求自动带上 token
@@ -17,6 +27,8 @@ export interface CurrentUser {
   email: string;
   role: "admin" | "user";
   balance: number;
+  nickname: string | null;
+  avatar_url: string | null;
   created_at: string;
 }
 
@@ -27,6 +39,17 @@ export const login = (email: string, password: string) =>
   api.post<{ access_token: string }>("/auth/login", { email, password });
 
 export const getMe = () => api.get<CurrentUser>("/auth/me");
+
+export const updateProfile = (data: { nickname?: string | null }) =>
+  api.patch<CurrentUser>("/auth/me", data);
+
+export const uploadAvatar = (file: File) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  return api.post<CurrentUser>("/auth/me/avatar", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+};
 
 // ---- Admin ----
 export const listUsers = () => api.get<CurrentUser[]>("/admin/users");
@@ -139,6 +162,28 @@ export const rechargeWallet = (amount: number) =>
   api.post<CurrentUser>("/wallet/recharge", { amount });
 
 export const listPurchases = () => api.get<Purchase[]>("/wallet/purchases");
+
+export type WalletTxType =
+  | "recharge"
+  | "purchase"
+  | "iteration_reward"
+  | "deposit_freeze"
+  | "deposit_refund"
+  | "admin_grant";
+
+export interface WalletTransaction {
+  id: string;
+  type: WalletTxType;
+  amount: number;             // 含正负号
+  balance_after: number;
+  ref_id: string | null;
+  ref_title: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export const listWalletTransactions = () =>
+  api.get<WalletTransaction[]>("/wallet/transactions");
 
 // ---- Iterations（模块迭代申请）----
 export interface IterationRequest {

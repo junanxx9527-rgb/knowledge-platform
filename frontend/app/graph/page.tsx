@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import Toolbar from "@/components/graph/Toolbar";
 import WalletButton from "@/components/WalletButton";
-import MyIterationsButton from "@/components/MyIterationsButton";
+import Avatar from "@/components/Avatar";
 import { listModules, listEdges, getMe, resetMyPositions } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 
@@ -109,7 +109,6 @@ export default function GraphPage() {
             </button>
           )}
           <WalletButton />
-          {currentUser && currentUser.role !== "admin" && <MyIterationsButton />}
           {currentUser?.role === "admin" && (
             <button
               onClick={() => router.push("/admin")}
@@ -123,12 +122,20 @@ export default function GraphPage() {
               )}
             </button>
           )}
-          {currentUser && (
+          {currentUser && currentUser.role !== "admin" && (
+            <button
+              onClick={() => router.push("/profile")}
+              className="flex items-center gap-2 text-xs text-gray-600 hover:text-gray-900"
+              title="进入个人主页"
+            >
+              <Avatar user={currentUser} size={26} />
+              <span className="hidden md:block">{currentUser.nickname || currentUser.email}</span>
+            </button>
+          )}
+          {currentUser?.role === "admin" && (
             <span className="text-xs text-gray-400 hidden md:block">
               {currentUser.email}
-              {currentUser.role === "admin" && (
-                <span className="ml-1 px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded text-[10px] font-medium">管理员</span>
-              )}
+              <span className="ml-1 px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded text-[10px] font-medium">管理员</span>
             </span>
           )}
           <button

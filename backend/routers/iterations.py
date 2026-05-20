@@ -4,6 +4,9 @@ from datetime import datetime
 from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
+from ..wallet_ledger import (
+    record_tx, TX_ITERATION_REWARD, TX_DEPOSIT_FREEZE, TX_DEPOSIT_REFUND,
+)
 from .modules import _has_full_access
 from .admin import (
     require_admin, _get_setting, _to_float, KEY_ITERATE_REWARD, KEY_ITERATE_DEPOSIT,
@@ -77,6 +80,12 @@ def submit_iteration(
         deposit_paid=deposit,
     )
     db.add(req)
+    if deposit > 0:
+        db.flush()  # 拿 req.id 写入流水的 ref_id
+        record_tx(
+            db, current_user, TX_DEPOSIT_FREEZE, -deposit,
+            ref_id=req.id, ref_title=module.title, note=f"发起迭代「{module.title}」冻结押金",
+        )
     db.commit()
     db.refresh(req)
     return _serialize(req, module.title, current_user.email)
@@ -178,7 +187,18 @@ def review_iteration(
         # 通过：退还押金 + 发放迭代奖励（金额取奖励管理里的全局配置）
         reward = _to_float(_get_setting(db, KEY_ITERATE_REWARD, "0"))
         if applicant:
-            applicant.balance = (applicant.balance or 0) + (req.deposit_paid or 0) + reward
+            if req.deposit_paid:
+                applicant.balance = (applicant.balance or 0) + req.deposit_paid
+                record_tx(
+                    db, applicant, TX_DEPOSIT_REFUND, req.deposit_paid,
+                    ref_id=req.id, ref_title=module.title, note="迭代申请通过，押金退还",
+                )
+            if reward > 0:
+                applicant.balance = (applicant.balance or 0) + reward
+                record_tx(
+                    db, applicant, TX_ITERATION_REWARD, reward,
+                    ref_id=req.id, ref_title=module.title, note=f"迭代「{module.title}」奖励",
+                )
         req.status = "approved"
         req.reward_paid = reward
         req.deposit_refunded = True
@@ -189,8 +209,13 @@ def review_iteration(
         if body.refund_deposit:
             if applicant and req.deposit_paid:
                 applicant.balance = (applicant.balance or 0) + req.deposit_paid
+                record_tx(
+                    db, applicant, TX_DEPOSIT_REFUND, req.deposit_paid,
+                    ref_id=req.id, ref_title=module.title, note="迭代申请驳回，押金退还",
+                )
             req.deposit_refunded = True
         else:
+            # 没收：押金 freeze 时已扣，这里只标记，不再发流水（避免和 freeze 重复）
             req.deposit_refunded = False
 
     req.review_note = note

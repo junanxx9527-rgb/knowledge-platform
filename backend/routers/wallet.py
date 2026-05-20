@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
+from ..wallet_ledger import record_tx, TX_RECHARGE
 
 router = APIRouter(prefix="/wallet", tags=["wallet"])
 
@@ -15,9 +16,25 @@ def recharge(
 ):
     """模拟充值：给自己的虚拟钱包加余额（无真实扣款）。"""
     current_user.balance = (current_user.balance or 0) + body.amount
+    record_tx(db, current_user, TX_RECHARGE, body.amount, note="模拟充值")
     db.commit()
     db.refresh(current_user)
     return current_user
+
+
+@router.get("/transactions", response_model=list[schemas.WalletTransactionOut])
+def my_transactions(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """当前用户的钱包流水（充值/购买/迭代奖励/押金冻结-退还/管理员调整），按时间倒序。"""
+    rows = (
+        db.query(models.WalletTransaction)
+        .filter(models.WalletTransaction.user_id == current_user.id)
+        .order_by(models.WalletTransaction.created_at.desc(), models.WalletTransaction.id.desc())
+        .all()
+    )
+    return rows
 
 
 @router.get("/purchases", response_model=list[schemas.PurchaseOut])

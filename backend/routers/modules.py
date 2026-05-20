@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
+from ..wallet_ledger import record_tx, TX_PURCHASE, TX_DEPOSIT_REFUND
 from datetime import datetime
 
 router = APIRouter(prefix="/modules", tags=["modules"])
@@ -311,11 +312,17 @@ def purchase_module(
         )
 
     current_user.balance -= module.price
-    db.add(models.Purchase(
+    purchase = models.Purchase(
         user_id=current_user.id,
         module_id=module_id,
         price_paid=module.price,
-    ))
+    )
+    db.add(purchase)
+    db.flush()  # 拿到 purchase.id 后写流水
+    record_tx(
+        db, current_user, TX_PURCHASE, -module.price,
+        ref_id=purchase.id, ref_title=module.title, note=f"购买模块「{module.title}」",
+    )
     db.commit()
     db.refresh(module)
     return _serialize(module, current_user, db)
@@ -438,6 +445,8 @@ def update_position(
 
 def _refund_pending_deposits(db: Session, module_id: str):
     """删除模块前，退还该模块下所有待审迭代申请已冻结的押金，避免误吞用户押金。"""
+    module = db.query(models.Module).filter(models.Module.id == module_id).first()
+    title = module.title if module else "(已删模块)"
     pending = db.query(models.IterationRequest).filter(
         models.IterationRequest.module_id == module_id,
         models.IterationRequest.status == "pending",
@@ -447,6 +456,11 @@ def _refund_pending_deposits(db: Session, module_id: str):
         applicant = db.query(models.User).filter(models.User.id == req.user_id).first()
         if applicant:
             applicant.balance = (applicant.balance or 0) + req.deposit_paid
+            record_tx(
+                db, applicant, TX_DEPOSIT_REFUND, req.deposit_paid,
+                ref_id=req.id, ref_title=title, note="模块删除，押金自动退还",
+            )
+        req.deposit_refunded = True
 
 
 def _cascade_delete(db: Session, module_id: str, deleter: models.User, promote_to: str | None):

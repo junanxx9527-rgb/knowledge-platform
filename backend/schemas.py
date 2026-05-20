@@ -25,6 +25,8 @@ class UserOut(BaseModel):
     email: str
     role: str
     balance: float = 0.0
+    nickname: str | None = None
+    avatar_url: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -32,6 +34,11 @@ class UserOut(BaseModel):
 
 class UserRoleUpdate(BaseModel):
     role: str
+
+
+class ProfileUpdate(BaseModel):
+    """用户更新自己的个人资料（昵称等）。头像走单独的上传接口。"""
+    nickname: str | None = Field(default=None, max_length=32, description="昵称，留空 / 全空白即清空")
 
 
 # ---- Module ----
@@ -123,6 +130,20 @@ class PurchaseOut(BaseModel):
     module_title: str
     price_paid: float
     created_at: datetime
+
+
+class WalletTransactionOut(BaseModel):
+    """钱包流水一条：覆盖充值/购买/迭代奖励/押金冻结-退还/管理员调整。"""
+    id: str
+    type: str                        # recharge | purchase | iteration_reward | deposit_freeze | deposit_refund | admin_grant
+    amount: float                    # 含正负号，直接对应余额变化
+    balance_after: float
+    ref_id: str | None = None
+    ref_title: str | None = None
+    note: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 # ---- Admin / Rewards ----
