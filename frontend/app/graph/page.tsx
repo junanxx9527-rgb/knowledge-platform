@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Toolbar from "@/components/graph/Toolbar";
 import WalletButton from "@/components/WalletButton";
 import MyIterationsButton from "@/components/MyIterationsButton";
-import { listModules, listEdges, getMe } from "@/lib/api";
+import { listModules, listEdges, getMe, resetMyPositions } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 
 const KnowledgeGraph = dynamic(() => import("@/components/graph/KnowledgeGraph"), { ssr: false });
@@ -90,6 +90,24 @@ export default function GraphPage() {
         </span>
 
         <div className="ml-auto flex items-center gap-3">
+          {currentUser && currentUser.role !== "admin" && (
+            <button
+              onClick={async () => {
+                if (!confirm("恢复默认布局？你拖动过的所有模块位置将清空，回到管理员默认布局。")) return;
+                try {
+                  await resetMyPositions();
+                  const r = await listModules();
+                  setModules(r.data);
+                } catch (err) {
+                  console.error("reset positions failed:", err);
+                }
+              }}
+              className="text-xs text-gray-500 hover:text-gray-700 font-medium"
+              title="把图谱布局恢复到管理员的默认样式"
+            >
+              恢复默认布局
+            </button>
+          )}
           <WalletButton />
           {currentUser && currentUser.role !== "admin" && <MyIterationsButton />}
           {currentUser?.role === "admin" && (

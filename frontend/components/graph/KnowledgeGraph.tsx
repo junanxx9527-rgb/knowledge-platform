@@ -222,6 +222,8 @@ export default function KnowledgeGraph() {
   }, [popUndo, popRedo]);
 
   // ── Drag stop: handle nest / un-nest / save position ─────────────────
+  // admin 走完整逻辑（嵌套 / 解套 / 存位置）；用户走精简逻辑——只存自己私有的位置，
+  // 不动 parent_id，也不会因拖出父容器而解除父子关系（逻辑关系仅 admin 可改）
   const onNodeDragStop: NodeDragHandler = useCallback(
     async (_, draggedNode) => {
       if (!rfInstance) return;
@@ -233,6 +235,26 @@ export default function KnowledgeGraph() {
       const prevParentId = storeMod?.parent_id ?? null;
       const prevPosX = storeMod?.pos_x ?? 0;
       const prevPosY = storeMod?.pos_y ?? 0;
+
+      // 用户视角：只保存位置（parent-relative 或绝对均由 ReactFlow 自带的 position 决定），
+      // 永不触发 parent_id 变化。子模块若被拖出父容器，仍在逻辑上保持子节点，仅视觉外移。
+      if (!isAdmin) {
+        const { x, y } = draggedNode.position;
+        if (Math.round(x) === prevPosX && Math.round(y) === prevPosY) return;
+        storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
+        await updatePosition(draggedNode.id, x, y);
+        pushHistory({
+          undo: async () => {
+            storeUpdateModule(draggedNode.id, { pos_x: prevPosX, pos_y: prevPosY });
+            await updatePosition(draggedNode.id, prevPosX, prevPosY);
+          },
+          redo: async () => {
+            storeUpdateModule(draggedNode.id, { pos_x: x, pos_y: y });
+            await updatePosition(draggedNode.id, x, y);
+          },
+        });
+        return;
+      }
 
       // ── Case 1: has a parent → maybe un-nest ──────────────────────
       if (draggedNode.parentNode) {
@@ -334,7 +356,7 @@ export default function KnowledgeGraph() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rfInstance, storeUpdateModule, modules, pushHistory]
+    [rfInstance, storeUpdateModule, modules, pushHistory, isAdmin]
   );
 
   // ── Connect (draw dependency edge) ───────────────────────────────────
@@ -548,7 +570,7 @@ export default function KnowledgeGraph() {
   // ── Render ────────────────────────────────────────────────────────────
   return (
     <div style={{ width: "100%", height: "100%" }}>
-      {/* 下方 zoomOnDoubleClick=false 必须保留：只读用户节点不可拖动时，双击会被画布缩放吞掉、打不开模块 */}
+      {/* zoomOnDoubleClick=false：防止双击节点进详情页时被画布的缩放手势抢掉事件 */}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -556,12 +578,12 @@ export default function KnowledgeGraph() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={isAdmin ? onConnect : undefined}
-        onNodeDragStop={isAdmin ? onNodeDragStop : undefined}
+        onNodeDragStop={onNodeDragStop}
         onEdgeDoubleClick={isAdmin ? onEdgeDoubleClick : undefined}
         onNodeContextMenu={onNodeContextMenu}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
         onInit={setRfInstance}
-        nodesDraggable={isAdmin}
+        nodesDraggable={true}
         nodesConnectable={isAdmin}
         zoomOnDoubleClick={false}
         fitView

@@ -87,6 +87,18 @@ class Setting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class UserModulePosition(Base):
+    """用户私有的模块位置记录：用户拖动后写入这里，仅对自己可见。
+    无记录的模块在前端用 Module.pos_x/pos_y（管理员视图）作为回退；管理员视图永远使用 Module 本表。"""
+    __tablename__ = "user_module_positions"
+
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), primary_key=True)
+    module_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), primary_key=True)
+    pos_x: Mapped[float] = mapped_column(Float, default=0.0)
+    pos_y: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class IterationRequest(Base):
     """一条模块迭代申请：某用户提交对某模块的更新版本，待管理员审核。
     通过后用 content 替换模块内容、给申请人发放迭代奖励。"""

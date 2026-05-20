@@ -40,13 +40,64 @@ def _preview_content(content):
     return {**content, "content": blocks[:1]}
 
 
+def _effective_position(module: models.Module, user: models.User, db: Session) -> tuple[float, float]:
+    """计算用户视角下模块的有效位置。
+
+    规则：
+      - admin：直接用 Module 表里的全局位置
+      - 用户：先查 UserModulePosition；命中则用之
+      - 子模块（parent_id != None）：pos_x/pos_y 是 parent-relative，父节点位置由
+        前端 ReactFlow 经 parentNode 自动接好，这里返回原值即可，子模块"跟着父跑"
+      - 根模块且没有用户记录：若存在入向连线、且来源模块的用户位置已自定义，
+        则用 来源用户位置 + (admin 视角下 admin_self - admin_source) 偏移
+      - 都不命中：回退 admin 全局位置
+    这样 admin 后续新加的模块会自然出现在用户自定义视图里的"应有位置"上。"""
+    if user.role == "admin":
+        return module.pos_x, module.pos_y
+
+    up = db.query(models.UserModulePosition).filter(
+        models.UserModulePosition.user_id == user.id,
+        models.UserModulePosition.module_id == module.id,
+    ).first()
+    if up:
+        return up.pos_x, up.pos_y
+
+    # 子模块的坐标是 parent-relative，原值即为 admin 已经选定的相对位置；
+    # 父节点跟着用户视角走，子模块跟着父节点走
+    if module.parent_id:
+        return module.pos_x, module.pos_y
+
+    # 根模块：若存在入向连线、且上游有用户位置，按 admin 视角下的相对偏移挂在用户上游旁边
+    edge = db.query(models.ModuleEdge).filter(
+        models.ModuleEdge.target_id == module.id
+    ).first()
+    if edge:
+        src_up = db.query(models.UserModulePosition).filter(
+            models.UserModulePosition.user_id == user.id,
+            models.UserModulePosition.module_id == edge.source_id,
+        ).first()
+        if src_up:
+            src = db.query(models.Module).filter(models.Module.id == edge.source_id).first()
+            if src:
+                return (
+                    src_up.pos_x + (module.pos_x - src.pos_x),
+                    src_up.pos_y + (module.pos_y - src.pos_y),
+                )
+
+    return module.pos_x, module.pos_y
+
+
 def _serialize(module: models.Module, user: models.User, db: Session) -> dict:
-    """把模块序列化为响应字典；未解锁时标记 locked 并把 content 截断为试看片段。"""
+    """把模块序列化为响应字典；未解锁时标记 locked 并把 content 截断为试看片段；
+    位置按当前用户视角覆盖（管理员看 admin 位置，用户看自己拖过的位置或推导位置）。"""
     data = schemas.ModuleOut.model_validate(module).model_dump()
     locked = not _has_full_access(module, user, db)
     data["locked"] = locked
     if locked:
         data["content"] = _preview_content(module.content)
+    eff_x, eff_y = _effective_position(module, user, db)
+    data["pos_x"] = eff_x
+    data["pos_y"] = eff_y
     return data
 
 
@@ -76,6 +127,22 @@ def list_modules(
     # 所有登录用户均可查看完整图谱；付费未解锁的模块 content 仅返回试看片段
     modules = db.query(models.Module).all()
     return [_serialize(m, current_user, db) for m in modules]
+
+
+@router.delete("/positions/mine")
+def reset_my_positions(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """清空当前用户的所有私有模块位置记录 → 回到管理员的默认布局。
+    管理员的位置就是默认布局本身，无需 reset。"""
+    if current_user.role == "admin":
+        raise HTTPException(status_code=400, detail="管理员的位置即默认布局，无需重置")
+    db.query(models.UserModulePosition).filter(
+        models.UserModulePosition.user_id == current_user.id
+    ).delete()
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/{module_id}", response_model=schemas.ModuleOut)
@@ -175,16 +242,34 @@ def update_position(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    # 拖动即位置写入，仅管理员可执行
-    _require_admin(current_user)
+    """拖动保存位置：
+      - admin → 写到 Module 全局表（影响所有人的默认布局）
+      - user  → 写到 UserModulePosition 私有表（仅自己可见），不动 Module"""
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     if not module:
         raise HTTPException(status_code=404, detail="模块不存在")
-    module.pos_x = body.pos_x
-    module.pos_y = body.pos_y
+
+    if current_user.role == "admin":
+        module.pos_x = body.pos_x
+        module.pos_y = body.pos_y
+    else:
+        up = db.query(models.UserModulePosition).filter(
+            models.UserModulePosition.user_id == current_user.id,
+            models.UserModulePosition.module_id == module_id,
+        ).first()
+        if up:
+            up.pos_x = body.pos_x
+            up.pos_y = body.pos_y
+        else:
+            db.add(models.UserModulePosition(
+                user_id=current_user.id,
+                module_id=module_id,
+                pos_x=body.pos_x,
+                pos_y=body.pos_y,
+            ))
     db.commit()
     db.refresh(module)
-    return module
+    return _serialize(module, current_user, db)
 
 
 def _refund_pending_deposits(db: Session, module_id: str):
@@ -211,6 +296,9 @@ def _cascade_delete(db: Session, module_id: str):
         _refund_pending_deposits(db, child.id)
         db.query(models.IterationRequest).filter(
             models.IterationRequest.module_id == child.id
+        ).delete()
+        db.query(models.UserModulePosition).filter(
+            models.UserModulePosition.module_id == child.id
         ).delete()
         db.delete(child)
 
@@ -242,6 +330,9 @@ def delete_module(
     _refund_pending_deposits(db, module_id)
     db.query(models.IterationRequest).filter(
         models.IterationRequest.module_id == module_id
+    ).delete()
+    db.query(models.UserModulePosition).filter(
+        models.UserModulePosition.module_id == module_id
     ).delete()
     db.delete(module)
     db.commit()

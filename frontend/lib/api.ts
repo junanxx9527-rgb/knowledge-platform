@@ -91,6 +91,10 @@ export const updateContent = (id: string, content: unknown) =>
 export const updatePosition = (id: string, pos_x: number, pos_y: number) =>
   api.put<Module>(`/modules/${id}/position`, { pos_x, pos_y });
 
+/** 清空当前用户的所有私有模块位置 → 回到管理员的默认布局。仅非管理员可用。 */
+export const resetMyPositions = () =>
+  api.delete<{ ok: boolean }>("/modules/positions/mine");
+
 export const deleteModule = (id: string, cascade = true) =>
   api.delete(`/modules/${id}?cascade=${cascade}`);
 
