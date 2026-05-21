@@ -43,6 +43,8 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   // 双击节点进入模块详情页（管理员和普通用户都可查看）
   // 顺手清除新模块红点：本地立即更新（防止跳页前还看到红点），后端异步标记
   function handleDoubleClick() {
+    // 只读模式（如 admin 审核图谱）：交给父级的 ReactFlow onNodeDoubleClick 处理
+    if (data.readOnly) return;
     if (data.isNew) {
       storeUpdate(id, { is_new: false });
       markModuleSeen(id).catch((err) => console.error("mark seen failed:", err));
@@ -100,17 +102,37 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
     : {};
   const opacityStyle: React.CSSProperties = dimmed ? { opacity: 0.25 } : {};
 
+  // 审核中：琥珀呼吸边框 + 「⏳审核中」徽标（owner 视角才会出现 pendingSubmit）
+  const pendingSubmit = !!data.pendingSubmit;
+  const pulseClass = pendingSubmit && !matched ? " submit-pending-pulse" : "";
+
+  function PendingBadge({ small = false }: { small?: boolean }) {
+    if (!pendingSubmit) return null;
+    return (
+      <span
+        title="模块正在审核中，期间不能编辑内容、删除或调整与公共模块的关系"
+        className={`absolute z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full font-medium
+          bg-amber-100 text-amber-700 border border-amber-300 shadow-sm pointer-events-none ${
+            small ? "text-[9px] -top-2 -left-2" : "text-[10px] -top-2 -left-2"
+          }`}
+      >
+        ⏳ 审核中
+      </span>
+    );
+  }
+
   // ── Group (parent) node ──────────────────────────────────────────────
   if (data.isParent) {
     return (
       <div
-        className={`absolute inset-0 rounded-xl border-2 ${colorClass}`}
+        className={`absolute inset-0 rounded-xl border-2 ${colorClass}${pulseClass}`}
         style={{
           backgroundColor: "rgba(255,255,255,0.55)",
           ...highlightStyle,
           ...opacityStyle,
         }}
       >
+        <PendingBadge />
         {/* Title badge pinned to top-left */}
         <div
           className={`absolute top-3 left-3 px-3 py-2 rounded-lg border-2 ${colorClass} bg-white shadow-sm cursor-pointer select-none z-10`}
@@ -159,10 +181,11 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   // ── Leaf node ────────────────────────────────────────────────────────
   return (
     <div
-      className={`relative px-4 py-3 rounded-lg border-2 shadow-sm min-w-[140px] cursor-pointer select-none ${colorClass}`}
+      className={`relative px-4 py-3 rounded-lg border-2 shadow-sm min-w-[140px] cursor-pointer select-none ${colorClass}${pulseClass}`}
       style={{ ...highlightStyle, ...opacityStyle }}
       onDoubleClick={handleDoubleClick}
     >
+      <PendingBadge />
       {data.isNew && (
         <span
           className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white z-10"

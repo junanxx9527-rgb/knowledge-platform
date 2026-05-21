@@ -49,3 +49,18 @@ body {
   border-radius: 50%;
   background: transparent;
 }
+
+/* 私有模块「审核中」呼吸边框：琥珀色光晕，1.6s 一周期。
+   通过在节点根元素上加 .submit-pending-pulse 启用——和搜索高亮的 boxShadow 互斥
+   （审核中节点不会同时处于搜索高亮态，二者不并存）。 */
+@keyframes submitPendingPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 0 12px rgba(245, 158, 11, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.85), 0 0 22px rgba(245, 158, 11, 0.55);
+  }
+}
+.submit-pending-pulse {
+  animation: submitPendingPulse 1.6s ease-in-out infinite;
+}

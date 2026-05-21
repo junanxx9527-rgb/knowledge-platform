@@ -8,11 +8,12 @@ import { useGraphStore } from "@/lib/store";
 const QUICK_AMOUNTS = [10, 50, 100];
 
 const TX_META: Record<WalletTxType, { label: string; icon: string; cls: string }> = {
-  recharge:         { label: "充值",     icon: "💳", cls: "text-emerald-600" },
-  purchase:         { label: "购买模块", icon: "🛒", cls: "text-red-500" },
-  iteration_reward: { label: "迭代奖励", icon: "🎁", cls: "text-amber-600" },
-  deposit_freeze:   { label: "押金冻结", icon: "🔒", cls: "text-gray-500" },
-  deposit_refund:   { label: "押金退还", icon: "🔓", cls: "text-emerald-600" },
+  recharge:         { label: "充值",       icon: "💳", cls: "text-emerald-600" },
+  purchase:         { label: "购买模块",   icon: "🛒", cls: "text-red-500" },
+  iteration_reward: { label: "迭代奖励",   icon: "🎁", cls: "text-amber-600" },
+  publish_reward:   { label: "发布奖励",   icon: "📤", cls: "text-amber-600" },
+  deposit_freeze:   { label: "押金冻结",   icon: "🔒", cls: "text-gray-500" },
+  deposit_refund:   { label: "押金退还",   icon: "🔓", cls: "text-emerald-600" },
   admin_grant:      { label: "管理员调整", icon: "⚙️", cls: "text-gray-500" },
 };
 

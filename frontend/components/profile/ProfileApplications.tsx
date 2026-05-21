@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { listMyIterations, IterationRequest } from "@/lib/api";
+import {
+  listMyIterations, IterationRequest,
+  listMySubmits, SubmitRequest,
+} from "@/lib/api";
 
 type SubTab = "iteration" | "module";
 
@@ -40,7 +43,7 @@ export default function ProfileApplications() {
 
       {/* 内容 */}
       <div className="flex-1 min-w-0">
-        {sub === "iteration" ? <IterationProgress /> : <ModuleProgressPlaceholder />}
+        {sub === "iteration" ? <IterationProgress /> : <ModuleProgress />}
       </div>
     </div>
   );
@@ -131,18 +134,73 @@ function IterationProgress() {
   );
 }
 
-function ModuleProgressPlaceholder() {
+function submitDepositLine(s: SubmitRequest): { text: string; cls: string } | null {
+  if (!s.deposit_paid) return null;
+  const amt = `押金 ¥${s.deposit_paid.toFixed(2)}`;
+  if (s.status === "pending") return { text: `${amt}已冻结`, cls: "text-gray-400" };
+  if (s.deposit_refunded) return { text: `${amt}已退还`, cls: "text-emerald-600" };
+  return { text: `${amt}已没收`, cls: "text-red-500" };
+}
+
+function ModuleProgress() {
+  const [items, setItems] = useState<SubmitRequest[] | null>(null);
+
+  useEffect(() => {
+    listMySubmits()
+      .then((r) => setItems(r.data))
+      .catch(() => setItems([]));
+  }, []);
+
   return (
     <div>
       <h2 className="text-lg font-semibold text-gray-800 mb-1">模块申请进度</h2>
-      <p className="text-xs text-gray-400 mb-5">用户发布的模块经过审核后将上架到公共图谱</p>
+      <p className="text-xs text-gray-400 mb-5">
+        你提交申请发布为公共模块的私有模块及其审核状态。取消的申请不会显示在此处。
+      </p>
 
-      <div className="border border-dashed border-gray-300 rounded-xl p-10 text-center text-sm text-gray-400 leading-relaxed bg-gray-50/40">
-        <div className="text-3xl mb-3">📝</div>
-        用户发布审核机制将在第二阶段开放。
-        <br />
-        目前你创建的私有模块仅自己可见，无需审核。
-      </div>
+      {items === null ? (
+        <div className="text-xs text-gray-400 py-8 text-center">加载中…</div>
+      ) : items.length === 0 ? (
+        <div className="text-xs text-gray-400 py-12 text-center leading-relaxed">
+          还没有提交过模块发布申请。
+          <br />
+          在图谱中右键自己的私有模块 →「设置」→「申请提交模块」即可发起。
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2.5">
+          {items.map((it) => {
+            const st = STATUS[it.status] ?? STATUS.pending;
+            const dep = submitDepositLine(it);
+            return (
+              <li key={it.id} className="border border-gray-200 rounded-lg px-4 py-3">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-sm font-medium text-gray-800 truncate">
+                    {it.module_title}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium shrink-0 ${st.cls}`}>
+                    {st.label}
+                  </span>
+                </div>
+                <div className="text-[11px] text-gray-400 flex items-center gap-3">
+                  <span>提交于 {fmt(it.created_at)}</span>
+                  {it.reviewed_at && <span>· 审核于 {fmt(it.reviewed_at)}</span>}
+                </div>
+                {dep && <div className={`text-[11px] mt-1 ${dep.cls}`}>{dep.text}</div>}
+                {it.status === "approved" && it.reward_paid > 0 && (
+                  <div className="text-[11px] text-amber-600 mt-0.5">
+                    已发放发布奖励 ¥{it.reward_paid.toFixed(2)}
+                  </div>
+                )}
+                {it.status === "rejected" && it.review_note && (
+                  <div className="text-[11px] text-gray-500 mt-0.5">
+                    驳回理由：{it.review_note}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

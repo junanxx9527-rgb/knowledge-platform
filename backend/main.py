@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from .database import engine
 from . import models, APP_VERSION
-from .routers import auth, modules, edges, admin, wallet, iterations, users
+from .routers import auth, modules, edges, admin, wallet, iterations, users, submits
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -21,6 +21,7 @@ def _run_migrations():
             "ALTER TABLE module_edges ADD COLUMN owner_user_id TEXT",
             "ALTER TABLE users ADD COLUMN nickname TEXT",
             "ALTER TABLE users ADD COLUMN avatar_url TEXT",
+            # submit_requests 表由 create_all 建好；这里留作后续给新表加列时用
         ]:
             try:
                 conn.execute(text(sql))
@@ -65,6 +66,7 @@ app.include_router(edges.router)
 app.include_router(admin.router)
 app.include_router(wallet.router)
 app.include_router(iterations.router)
+app.include_router(submits.router)
 
 
 @app.get("/")

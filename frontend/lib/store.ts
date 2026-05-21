@@ -1,5 +1,8 @@
 import { create } from "zustand";
-import { Module, Edge, CurrentUser, getPendingIterationCount } from "./api";
+import {
+  Module, Edge, CurrentUser,
+  getPendingIterationCount, getPendingSubmitCount,
+} from "./api";
 
 export interface HistoryEntry {
   undo: () => Promise<void>;
@@ -19,6 +22,9 @@ interface GraphStore {
   // 后台待审核迭代申请数量（红点提醒）
   pendingIterations: number;
   refreshPendingIterations: () => Promise<void>;
+  // 后台待审核「模块提交」申请数量（红点提醒）
+  pendingSubmits: number;
+  refreshPendingSubmits: () => Promise<void>;
 
   // ── History ──────────────────────────────────────────────────────────
   history: HistoryEntry[];
@@ -54,6 +60,16 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
     try {
       const r = await getPendingIterationCount();
       set({ pendingIterations: r.data.count });
+    } catch {
+      /* 非管理员 / 未登录时静默忽略 */
+    }
+  },
+
+  pendingSubmits: 0,
+  refreshPendingSubmits: async () => {
+    try {
+      const r = await getPendingSubmitCount();
+      set({ pendingSubmits: r.data.count });
     } catch {
       /* 非管理员 / 未登录时静默忽略 */
     }

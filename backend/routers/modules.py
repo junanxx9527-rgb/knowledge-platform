@@ -123,6 +123,27 @@ def _effective_position(module: models.Module, user: models.User, db: Session) -
     return module.pos_x, module.pos_y
 
 
+def _has_pending_submit(module: models.Module, db: Session) -> bool:
+    """该模块当前是否有待审核的「申请提交模块」记录。
+    仅私有模块有意义；公共模块（owner=None）永远 False。"""
+    if module.owner_user_id is None:
+        return False
+    req = db.query(models.SubmitRequest).filter(
+        models.SubmitRequest.module_id == module.id,
+        models.SubmitRequest.status == "pending",
+    ).first()
+    return req is not None
+
+
+def _require_no_pending_submit(module: models.Module, db: Session):
+    """模块正处于发布审核中时禁止破坏性操作（编辑内容、删除、改与公共模块的关系）。"""
+    if _has_pending_submit(module, db):
+        raise HTTPException(
+            status_code=400,
+            detail="该模块正在审核中（申请提交为公共模块），如需修改请先在图谱上「取消审核」",
+        )
+
+
 def _is_new_for(module: models.Module, user: models.User, db: Session) -> bool:
     """模块是否是当前用户视角下"新发布、还没看过"的。
       - admin / 模块创建者 / 私有模块的 owner：永远不是新
@@ -152,6 +173,7 @@ def _serialize(module: models.Module, user: models.User, db: Session) -> dict:
     data["pos_x"] = eff_x
     data["pos_y"] = eff_y
     data["is_new"] = _is_new_for(module, user, db)
+    data["pending_submit"] = _has_pending_submit(module, db)
     return data
 
 
@@ -354,10 +376,35 @@ def update_module(
 
     updates = body.model_dump(exclude_unset=True)
     # 如果改 parent_id：新 parent 必须对自己可见（防止挂到不可见模块上）
+    new_parent_obj: models.Module | None = None
     if "parent_id" in updates and updates["parent_id"]:
-        new_parent = db.query(models.Module).filter(models.Module.id == updates["parent_id"]).first()
-        if not new_parent or not _visible_to(new_parent, current_user):
+        new_parent_obj = db.query(models.Module).filter(
+            models.Module.id == updates["parent_id"]
+        ).first()
+        if not new_parent_obj or not _visible_to(new_parent_obj, current_user):
             raise HTTPException(status_code=404, detail="目标父模块不存在")
+
+    # 审核期间冻结：只允许位置（pos_x/pos_y）调整，以及挂到「自己其他私有模块」上的 parent_id 切换；
+    # 内容/标题/类型/价格修改 + 改与公共模块的父子关系 + 解除父子（parent_id=None）均拒
+    if _has_pending_submit(module, db):
+        ALLOWED = {"pos_x", "pos_y", "parent_id"}
+        bad = [k for k in updates.keys() if k not in ALLOWED]
+        if bad:
+            raise HTTPException(
+                status_code=400,
+                detail="该模块正在审核中，仅允许调整位置或挂到自己其他私有模块下；"
+                       "如需其他修改请先「取消审核」",
+            )
+        if "parent_id" in updates:
+            new_pid = updates["parent_id"]
+            if new_pid is None:
+                raise HTTPException(
+                    status_code=400, detail="审核中不能解除与公共模块的父子关系",
+                )
+            if new_parent_obj is None or new_parent_obj.owner_user_id != current_user.id:
+                raise HTTPException(
+                    status_code=400, detail="审核中只能挂到自己的私有模块下",
+                )
 
     for k, v in updates.items():
         setattr(module, k, v)
@@ -379,6 +426,7 @@ def update_content(
         raise HTTPException(status_code=404, detail="模块不存在")
     _require_visible(module, current_user)
     _require_modify(module, current_user)
+    _require_no_pending_submit(module, db)
     module.content = body.content
     module.updated_at = datetime.utcnow()
     db.commit()
@@ -455,7 +503,7 @@ def update_position(
 
 
 def _refund_pending_deposits(db: Session, module_id: str):
-    """删除模块前，退还该模块下所有待审迭代申请已冻结的押金，避免误吞用户押金。"""
+    """删除模块前，退还该模块下所有待审迭代申请 / 发布申请已冻结的押金，避免误吞用户押金。"""
     module = db.query(models.Module).filter(models.Module.id == module_id).first()
     title = module.title if module else "(已删模块)"
     pending = db.query(models.IterationRequest).filter(
@@ -472,6 +520,21 @@ def _refund_pending_deposits(db: Session, module_id: str):
                 ref_id=req.id, ref_title=title, note="模块删除，押金自动退还",
             )
         req.deposit_refunded = True
+
+    # 提交申请的押金同样要退；同时把申请本身删掉，避免遗留指向已不存在模块的孤儿记录
+    pending_submits = db.query(models.SubmitRequest).filter(
+        models.SubmitRequest.module_id == module_id,
+        models.SubmitRequest.status == "pending",
+    ).all()
+    for sreq in pending_submits:
+        applicant = db.query(models.User).filter(models.User.id == sreq.user_id).first()
+        if applicant and sreq.deposit_paid and not sreq.deposit_refunded:
+            applicant.balance = (applicant.balance or 0) + sreq.deposit_paid
+            record_tx(
+                db, applicant, TX_DEPOSIT_REFUND, sreq.deposit_paid,
+                ref_id=sreq.id, ref_title=title, note="模块删除，押金自动退还",
+            )
+        sreq.deposit_refunded = True
 
 
 def _cascade_delete(db: Session, module_id: str, deleter: models.User, promote_to: str | None):
@@ -492,6 +555,9 @@ def _cascade_delete(db: Session, module_id: str, deleter: models.User, promote_t
         _refund_pending_deposits(db, child.id)
         db.query(models.IterationRequest).filter(
             models.IterationRequest.module_id == child.id
+        ).delete()
+        db.query(models.SubmitRequest).filter(
+            models.SubmitRequest.module_id == child.id
         ).delete()
         db.query(models.UserModulePosition).filter(
             models.UserModulePosition.module_id == child.id
@@ -514,6 +580,7 @@ def delete_module(
         raise HTTPException(status_code=404, detail="模块不存在")
     _require_visible(module, current_user)
     _require_modify(module, current_user)
+    _require_no_pending_submit(module, db)
 
     if cascade:
         _cascade_delete(db, module_id, current_user, module.parent_id)
@@ -530,6 +597,9 @@ def delete_module(
     _refund_pending_deposits(db, module_id)
     db.query(models.IterationRequest).filter(
         models.IterationRequest.module_id == module_id
+    ).delete()
+    db.query(models.SubmitRequest).filter(
+        models.SubmitRequest.module_id == module_id
     ).delete()
     db.query(models.UserModulePosition).filter(
         models.UserModulePosition.module_id == module_id

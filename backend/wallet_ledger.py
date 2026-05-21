@@ -11,6 +11,7 @@ from . import models
 TX_RECHARGE = "recharge"
 TX_PURCHASE = "purchase"
 TX_ITERATION_REWARD = "iteration_reward"
+TX_PUBLISH_REWARD = "publish_reward"
 TX_DEPOSIT_FREEZE = "deposit_freeze"
 TX_DEPOSIT_REFUND = "deposit_refund"
 TX_ADMIN_GRANT = "admin_grant"

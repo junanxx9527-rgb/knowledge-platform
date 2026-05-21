@@ -15,6 +15,7 @@ export default function GraphPage() {
   const {
     setModules, setEdges, searchQuery, setSearchQuery, currentUser, setCurrentUser,
     pendingIterations, refreshPendingIterations,
+    pendingSubmits, refreshPendingSubmits,
   } = useGraphStore();
   const [loading, setLoading] = useState(true);
 
@@ -38,13 +39,17 @@ export default function GraphPage() {
     load();
   }, [router, setModules, setEdges, setCurrentUser]);
 
-  // 管理员：拉取待审核迭代数量并定时轮询，新申请到达时顶栏红点会更新
+  // 管理员：拉取待审核迭代 + 模块提交数量并定时轮询，新申请到达时顶栏红点会更新
   useEffect(() => {
     if (currentUser?.role !== "admin") return;
     refreshPendingIterations();
-    const t = setInterval(refreshPendingIterations, 45000);
+    refreshPendingSubmits();
+    const t = setInterval(() => {
+      refreshPendingIterations();
+      refreshPendingSubmits();
+    }, 45000);
     return () => clearInterval(t);
-  }, [currentUser, refreshPendingIterations]);
+  }, [currentUser, refreshPendingIterations, refreshPendingSubmits]);
 
   if (loading) {
     return (
@@ -115,9 +120,9 @@ export default function GraphPage() {
               className="text-xs text-blue-500 hover:text-blue-700 font-medium flex items-center gap-1.5"
             >
               管理后台
-              {pendingIterations > 0 && (
+              {(pendingIterations + pendingSubmits) > 0 && (
                 <span className="min-w-[16px] h-4 px-1 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-semibold leading-none">
-                  {pendingIterations > 99 ? "99+" : pendingIterations}
+                  {(pendingIterations + pendingSubmits) > 99 ? "99+" : pendingIterations + pendingSubmits}
                 </span>
               )}
             </button>

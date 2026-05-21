@@ -1,26 +1,45 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getMe } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 import UserManagement from "@/components/admin/UserManagement";
 import RewardManagement from "@/components/admin/RewardManagement";
 import IterationManagement from "@/components/admin/IterationManagement";
+import SubmitManagement from "@/components/admin/SubmitManagement";
 
 // 管理后台的导航项。以后新增管理模块时往这里加一条即可。
 const SECTIONS = [
   { key: "users", label: "用户管理", icon: "👥", render: () => <UserManagement /> },
+  { key: "submits", label: "模块管理", icon: "📤", render: () => <SubmitManagement /> },
   { key: "iterations", label: "迭代管理", icon: "🔀", render: () => <IterationManagement /> },
   { key: "rewards", label: "奖励管理", icon: "🎁", render: () => <RewardManagement /> },
 ];
 
 export default function AdminPage() {
+  // useSearchParams 要求外层 Suspense 边界，否则 prerender 报错
+  return (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center text-gray-400">加载中…</div>}>
+      <AdminPageInner />
+    </Suspense>
+  );
+}
+
+function AdminPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const setCurrentUser = useGraphStore((s) => s.setCurrentUser);
   const pendingIterations = useGraphStore((s) => s.pendingIterations);
   const refreshPendingIterations = useGraphStore((s) => s.refreshPendingIterations);
+  const pendingSubmits = useGraphStore((s) => s.pendingSubmits);
+  const refreshPendingSubmits = useGraphStore((s) => s.refreshPendingSubmits);
   const [ready, setReady] = useState(false);
-  const [active, setActive] = useState(SECTIONS[0].key);
+  // 初始 section：?section=xxx 命中合法 key 则用之，否则默认第一个
+  const initialSection = (() => {
+    const s = searchParams.get("section");
+    return s && SECTIONS.some((sec) => sec.key === s) ? s : SECTIONS[0].key;
+  })();
+  const [active, setActive] = useState(initialSection);
 
   useEffect(() => {
     if (!localStorage.getItem("token")) { router.push("/"); return; }
@@ -30,9 +49,10 @@ export default function AdminPage() {
         if (r.data.role !== "admin") { router.push("/graph"); return; }
         setReady(true);
         refreshPendingIterations();
+        refreshPendingSubmits();
       })
       .catch(() => router.push("/"));
-  }, [router, setCurrentUser, refreshPendingIterations]);
+  }, [router, setCurrentUser, refreshPendingIterations, refreshPendingSubmits]);
 
   if (!ready) {
     return <div className="flex h-screen items-center justify-center text-gray-400">加载中…</div>;
@@ -72,6 +92,11 @@ export default function AdminPage() {
               {s.key === "iterations" && pendingIterations > 0 && (
                 <span className="ml-auto min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-red-500 text-white rounded-full text-[11px] font-semibold leading-none">
                   {pendingIterations > 99 ? "99+" : pendingIterations}
+                </span>
+              )}
+              {s.key === "submits" && pendingSubmits > 0 && (
+                <span className="ml-auto min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-red-500 text-white rounded-full text-[11px] font-semibold leading-none">
+                  {pendingSubmits > 99 ? "99+" : pendingSubmits}
                 </span>
               )}
             </button>

@@ -124,10 +124,11 @@ class UserModuleSeen(Base):
 class WalletTransaction(Base):
     """统一的钱包流水：每次余额变动都写一条，便于用户在「余额」页查看完整明细。
     type 取值：
-      - recharge        充值（amount > 0）
-      - purchase        购买模块（amount < 0）
+      - recharge         充值（amount > 0）
+      - purchase         购买模块（amount < 0）
       - iteration_reward 迭代奖励（amount > 0）
-      - deposit_freeze   提交迭代申请冻结押金（amount < 0）
+      - publish_reward   模块发布奖励（amount > 0）：私有模块通过审核成为公共模块时发放
+      - deposit_freeze   提交迭代 / 发布申请冻结押金（amount < 0）
       - deposit_refund   押金退还（amount > 0）；通过 / 驳回时管理员选择退还
       - admin_grant      管理员调整余额（amount 任意正负）
     """
@@ -159,5 +160,29 @@ class IterationRequest(Base):
     reward_paid: Mapped[float] = mapped_column(Float, default=0.0)       # 通过时实际发放的奖励金额
     deposit_paid: Mapped[float] = mapped_column(Float, default=0.0)      # 提交时冻结的押金金额
     deposit_refunded: Mapped[bool] = mapped_column(Boolean, default=False)  # 押金是否已退还（驳回没收时为 False）
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SubmitRequest(Base):
+    """一条「申请把私有模块提交为公共模块」的申请。
+      - 待审核期间该模块在用户图谱里被冻结：不能编辑内容、与公共模块的关系不可改、
+        不能删除（要撤销走「取消审核」→ 退押金）；与用户自己其他私有模块的关系仍可改
+      - 通过：模块 owner_user_id 置为 None（变公共模块），退押金 + 按 reward_publish 发奖
+      - 驳回：可由管理员选退还 / 没收押金
+      - 用户取消：删本条记录 + 退押金，模块恢复完全可操作
+    一个模块同时只能有一条 pending 申请；通过后模块已变公共，自然无法再次发起。"""
+    __tablename__ = "submit_requests"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_uuid)
+    module_id: Mapped[str] = mapped_column(String, ForeignKey("modules.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), nullable=False)  # 申请人（一定是模块 owner）
+    # 提交时刻的内容快照——审核期间允许用户改自己图谱里别处的东西，但被审核的内容固定
+    content_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String, default="pending")       # pending | approved | rejected
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True) # 驳回理由（可选）
+    reward_paid: Mapped[float] = mapped_column(Float, default=0.0)       # 通过时实际发放的发布奖励
+    deposit_paid: Mapped[float] = mapped_column(Float, default=0.0)      # 提交时冻结的押金（沿用迭代押金配置）
+    deposit_refunded: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

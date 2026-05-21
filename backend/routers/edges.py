@@ -15,6 +15,32 @@ def _module_visible(module: models.Module | None, user: models.User) -> bool:
     return module.owner_user_id == user.id
 
 
+def _is_pending_submit(module: models.Module, db: Session) -> bool:
+    if module.owner_user_id is None:
+        return False
+    return db.query(models.SubmitRequest).filter(
+        models.SubmitRequest.module_id == module.id,
+        models.SubmitRequest.status == "pending",
+    ).first() is not None
+
+
+def _block_if_crosses_public(
+    db: Session, source: models.Module, target: models.Module,
+) -> None:
+    """如果一端是「审核中私有模块」、另一端是公共模块，禁止新建/删除连线
+    （会改变待审模块与公共图谱的关系，必须先「取消审核」）。"""
+    s_pending = _is_pending_submit(source, db)
+    t_pending = _is_pending_submit(target, db)
+    if not (s_pending or t_pending):
+        return
+    other = target if s_pending else source
+    if other.owner_user_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="该模块正在审核中，不能调整与公共模块的连线关系；如需修改请先「取消审核」",
+        )
+
+
 @router.post("", response_model=schemas.EdgeOut)
 def create_edge(
     body: schemas.EdgeCreate,
@@ -40,6 +66,8 @@ def create_edge(
         owner_user_id = None
     else:
         owner_user_id = current_user.id
+
+    _block_if_crosses_public(db, source, target)
 
     # 防止重复连线（同 owner 范围内）
     dup_q = db.query(models.ModuleEdge).filter(
@@ -103,6 +131,13 @@ def delete_edge(
     else:
         if edge.owner_user_id != current_user.id:
             raise HTTPException(status_code=403, detail="无权操作他人私有连线")
+
+    # 审核中：禁止删除连接「审核模块 ↔ 公共模块」的私有连线
+    source = db.query(models.Module).filter(models.Module.id == edge.source_id).first()
+    target = db.query(models.Module).filter(models.Module.id == edge.target_id).first()
+    if source and target:
+        _block_if_crosses_public(db, source, target)
+
     db.delete(edge)
     db.commit()
     return {"ok": True}

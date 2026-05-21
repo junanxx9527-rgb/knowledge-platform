@@ -8,6 +8,7 @@ interface Props {
   y: number;
   isAdmin: boolean;
   isOwned?: boolean;         // 非管理员：当前节点是否是「自己的私有模块」（有最高权限）
+  pendingSubmit?: boolean;   // owner 视角：该私有模块是否在审核「申请提交模块」
   locked?: boolean;          // 非管理员：模块内容是否锁定（锁定则不能申请迭代）
   onClose: () => void;
   onDeleteSelf: () => void;
@@ -17,15 +18,18 @@ interface Props {
   onPriceSettings: () => void;
   onRequestIteration: () => void;
   onViewContributors: () => void;
+  onSubmitModule: () => void;
+  onCancelSubmit: () => void;
 }
 
 export default function ContextMenu({
-  x, y, isAdmin, isOwned, locked, onClose,
+  x, y, isAdmin, isOwned, pendingSubmit, locked, onClose,
   onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings, onRequestIteration,
-  onViewContributors,
+  onViewContributors, onSubmitModule, onCancelSubmit,
 }: Props) {
-  // 用户对自己私有模块享有与 admin 同款的全套菜单（添加下级/重命名/设置/删除）
-  const showFullMenu = isAdmin || isOwned;
+  // 用户对自己私有模块享有与 admin 同款的全套菜单（添加下级/重命名/设置/删除）；
+  // 审核中的私有模块被冻结：菜单收窄到「查看 + 取消审核」两项
+  const showFullMenu = (isAdmin || isOwned) && !pendingSubmit;
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -120,6 +124,16 @@ export default function ContextMenu({
                     查看模块详情
                   </button>
                 )}
+                {/* 用户私有模块独有：申请把该模块发布为公共模块（带保证金） */}
+                {isOwned && (
+                  <button
+                    onClick={onSubmitModule}
+                    className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+                  >
+                    <span className="text-base">📤</span>
+                    申请提交模块
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -137,6 +151,29 @@ export default function ContextMenu({
           >
             <span className="text-base">✕</span>
             删除含所有子模块
+          </button>
+        </>
+      ) : isOwned && pendingSubmit ? (
+        /* 自己的私有模块、审核中：菜单收窄为查看 + 取消审核 */
+        <>
+          <div className="px-4 pt-2 pb-1.5 text-[11px] text-amber-700 leading-snug border-b border-gray-100">
+            ⏳ 该模块正在审核中
+            <div className="text-gray-400 mt-0.5">期间不能编辑 / 删除 / 改与公共模块的关系。</div>
+          </div>
+          <button
+            onClick={onViewContributors}
+            className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+          >
+            <span className="text-base">👥</span>
+            查看模块详情
+          </button>
+          <div className="border-t border-gray-100 my-1" />
+          <button
+            onClick={onCancelSubmit}
+            className="w-full text-left px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 flex items-center gap-2.5"
+          >
+            <span className="text-base">↩</span>
+            取消审核（押金退还）
           </button>
         </>
       ) : (

@@ -133,6 +133,7 @@ class ModuleOut(BaseModel):
     updated_at: datetime
     locked: bool = False   # True=付费未解锁，content 仅为试看片段
     is_new: bool = False   # True=管理员发布后、当前用户还未双击查看过；admin 永远 False
+    pending_submit: bool = False  # True=该私有模块当前有待审核的「申请提交模块」记录（owner 视角）
 
     model_config = {"from_attributes": True}
 
@@ -174,9 +175,9 @@ class PurchaseOut(BaseModel):
 
 
 class WalletTransactionOut(BaseModel):
-    """钱包流水一条：覆盖充值/购买/迭代奖励/押金冻结-退还/管理员调整。"""
+    """钱包流水一条：覆盖充值/购买/迭代奖励/发布奖励/押金冻结-退还/管理员调整。"""
     id: str
-    type: str                        # recharge | purchase | iteration_reward | deposit_freeze | deposit_refund | admin_grant
+    type: str                        # recharge | purchase | iteration_reward | publish_reward | deposit_freeze | deposit_refund | admin_grant
     amount: float                    # 含正负号，直接对应余额变化
     balance_after: float
     ref_id: str | None = None
@@ -262,3 +263,56 @@ class ModuleContributorOut(BaseModel):
 class ModuleContributorsOut(BaseModel):
     creator: ModuleContributorOut
     iterators: list[ModuleContributorOut]
+
+
+# ---- Submit Request（私有模块申请提交为公共模块）----
+
+class SubmitReview(BaseModel):
+    """管理员审核一条提交申请。"""
+    action: str                        # "approve" | "reject"
+    review_note: str | None = None     # 驳回理由（可选）
+    refund_deposit: bool = True        # 仅 reject 时有意义：是否退还押金（False=没收）
+
+
+class SubmitOut(BaseModel):
+    id: str
+    module_id: str
+    module_title: str
+    user_id: str
+    user_email: str
+    user_nickname: str | None = None
+    user_avatar_url: str | None = None
+    content_snapshot: Any | None
+    status: str                       # pending | approved | rejected
+    review_note: str | None
+    reward_paid: float
+    deposit_paid: float
+    deposit_refunded: bool
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
+class SubmitConfig(BaseModel):
+    """提交申请相关配置（押金沿用迭代押金），供前端发起前读取。"""
+    deposit: float = 0.0
+
+
+class SubmitPendingCount(BaseModel):
+    """待审核提交申请数量，供管理后台红点提醒。"""
+    count: int = 0
+
+
+class SubmitBatchDelete(BaseModel):
+    ids: list[str] = Field(min_length=1, description="要删除的提交申请 ID 列表")
+
+
+class SubmitReviewView(BaseModel):
+    """管理员审核某条提交申请时的图谱预览数据。
+      - request：申请记录本体（含 content_snapshot）
+      - pending_module：待审模块的最新元数据（按 admin 视角呈现：若 parent 是私有则置空）
+      - related_edges：该模块与已有公共模块之间的连线（owner=申请人 的私有连线中、
+        另一端是公共模块的那些）。admin 据此能在自己的公共图谱上叠出待审模块的关系
+    admin 的公共模块 / 连线列表通过现有 /modules、/edges 接口拉取。"""
+    request: SubmitOut
+    pending_module: ModuleOut
+    related_edges: list[EdgeOut]

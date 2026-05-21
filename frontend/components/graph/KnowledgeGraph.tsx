@@ -17,6 +17,7 @@ import ModuleNode from "./ModuleNode";
 import ContextMenu from "./ContextMenu";
 import IterationDialog from "./IterationDialog";
 import ContributorsDialog from "./ContributorsDialog";
+import SubmitModuleDialog from "./SubmitModuleDialog";
 import { useGraphStore } from "@/lib/store";
 import { rfRef } from "@/lib/rfRef";
 import {
@@ -26,6 +27,9 @@ import {
   updateModule,
   createModule,
   deleteModule,
+  listModules,
+  cancelSubmit,
+  listMySubmits,
 } from "@/lib/api";
 import type { Module, Edge } from "@/lib/api";
 
@@ -143,13 +147,32 @@ export default function KnowledgeGraph() {
   // 「查看模块详情」对话框：目标模块 id
   const [contributorsFor, setContributorsFor] = useState<string | null>(null);
 
+  // 「申请提交模块」对话框：目标模块 id
+  const [submittingFor, setSubmittingFor] = useState<string | null>(null);
+
+  const setModulesStore = useGraphStore((s) => s.setModules);
+
+  // 用户视角下刷新 pending_submit 标记（取消审核后或提交后调用）
+  async function refreshModules() {
+    try {
+      const r = await listModules();
+      setModulesStore(r.data);
+    } catch { /* ignore */ }
+  }
+
   // ── Convert store modules → ReactFlow nodes ──────────────────────────
   function buildRfNodes() {
+    // 防御：parent_id 指向不在当前可见列表里的模块时，视为孤儿（root）。
+    // 避免 ReactFlow 报 "Parent node X not found" 导致整个图谱崩溃；
+    // 这种情况可能出现在跨权限可见性（owner approval 后他人视角下原私有父不可见等）
+    const moduleIds = new Set(modules.map((m) => m.id));
+    const visibleParentId = (m: Module): string | null =>
+      m.parent_id && moduleIds.has(m.parent_id) ? m.parent_id : null;
+
     const childrenByParent: Record<string, Module[]> = {};
     modules.forEach((m) => {
-      if (m.parent_id) {
-        (childrenByParent[m.parent_id] ??= []).push(m);
-      }
+      const pid = visibleParentId(m);
+      if (pid) (childrenByParent[pid] ??= []).push(m);
     });
 
     const computedW: Record<string, number> = {};
@@ -179,17 +202,19 @@ export default function KnowledgeGraph() {
       const isOwned = !!m.owner_user_id;  // 当前用户的私有模块（后端已过滤——能看到说明是自己的）
       // 拖动 extent 规则：
       //   - admin：完全自由（可拖出父框触发解套）
-      //   - user 拖自己私有模块：完全自由（user 对私有模块有最高权限，包括逻辑父子调整）
+      //   - user 拖自己私有模块（非审核中）：完全自由
+      //   - user 拖审核中的自己私有模块：锁在父框内（不能改与公共模块的父子关系）
       //   - user 拖公共模块：锁在父框内（仅改自己视图位置，不能动逻辑父子）
-      const canFullyDrag = isAdmin || isOwned;
+      const canFullyDrag = (isAdmin || isOwned) && !m.pending_submit;
+      const visibleParent = visibleParentId(m);
       return {
         id: m.id,
         type: "module" as const,
         position: { x: m.pos_x, y: m.pos_y },
-        ...(m.parent_id
-          ? { parentNode: m.parent_id, ...(canFullyDrag ? {} : { extent: "parent" as const }) }
+        ...(visibleParent
+          ? { parentNode: visibleParent, ...(canFullyDrag ? {} : { extent: "parent" as const }) }
           : {}),
-        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new, isOwned },
+        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new, isOwned, pendingSubmit: m.pending_submit },
         style: isParent ? { width: computedW[m.id], height: computedH[m.id] } : undefined,
         zIndex: m.parent_id ? 10 : 0,
       };
@@ -256,9 +281,14 @@ export default function KnowledgeGraph() {
       const prevPosY = storeMod?.pos_y ?? 0;
 
       const draggedIsOwned = !!storeMod?.owner_user_id;
-      const canFullyDrag = isAdmin || draggedIsOwned;
+      const draggedIsPending = !!storeMod?.pending_submit;
+      // 审核中的私有模块也走「只存位置」分支——拖动允许，但不能触发
+      // parent_id 变化（嵌套/解套都会被后端 400 拦截，留下不一致的本地 state）
+      const canFullyDrag = (isAdmin || draggedIsOwned) && !draggedIsPending;
 
-      // 公共模块对 user：只保存位置（私有视图），永不触发 parent_id 变化
+      // 仅存位置（私有视图位置 / 自有私有模块位置），不动 parent_id：
+      //   - user 拖公共模块（私有视图位置）
+      //   - owner 拖审核中的自有私有模块（防止改变与公共图谱的关系）
       if (!canFullyDrag) {
         const { x, y } = draggedNode.position;
         if (Math.round(x) === prevPosX && Math.round(y) === prevPosY) return;
@@ -541,6 +571,31 @@ export default function KnowledgeGraph() {
     setContextMenu(null);
   }
 
+  function handleSubmitModule(nodeId: string) {
+    setSubmittingFor(nodeId);
+    setContextMenu(null);
+  }
+
+  async function handleCancelSubmit(nodeId: string) {
+    setContextMenu(null);
+    if (!confirm("取消该模块的发布审核？取消后押金会立即退还，你可以改进内容后再次申请。")) return;
+    try {
+      // 找到这个模块的 pending 申请 ID（用户自己的列表）
+      const r = await listMySubmits();
+      const req = r.data.find((s) => s.module_id === nodeId && s.status === "pending");
+      if (!req) {
+        alert("未找到对应的审核申请，可能已被处理。");
+        await refreshModules();
+        return;
+      }
+      await cancelSubmit(req.id);
+      await refreshModules();
+    } catch (err) {
+      console.error("cancel submit failed:", err);
+      alert("取消失败，请稍后重试。");
+    }
+  }
+
   function handlePriceSettings(nodeId: string) {
     const mod = modules.find((m) => m.id === nodeId);
     setPriceInput(String(mod?.price ?? 0));
@@ -653,6 +708,7 @@ export default function KnowledgeGraph() {
           {...contextMenu}
           isAdmin={isAdmin}
           isOwned={isOwnedById(contextMenu.nodeId)}
+          pendingSubmit={modules.find((m) => m.id === contextMenu.nodeId)?.pending_submit}
           locked={modules.find((m) => m.id === contextMenu.nodeId)?.locked}
           onClose={() => setContextMenu(null)}
           onDeleteSelf={() => handleDeleteSelf(contextMenu.nodeId, contextMenu.nodeTitle)}
@@ -662,8 +718,22 @@ export default function KnowledgeGraph() {
           onPriceSettings={() => handlePriceSettings(contextMenu.nodeId)}
           onRequestIteration={() => handleRequestIteration(contextMenu.nodeId)}
           onViewContributors={() => handleViewContributors(contextMenu.nodeId)}
+          onSubmitModule={() => handleSubmitModule(contextMenu.nodeId)}
+          onCancelSubmit={() => handleCancelSubmit(contextMenu.nodeId)}
         />
       )}
+
+      {submittingFor && (() => {
+        const m = modules.find((mm) => mm.id === submittingFor);
+        if (!m) return null;
+        return (
+          <SubmitModuleDialog
+            module={m}
+            onClose={() => setSubmittingFor(null)}
+            onSubmitted={refreshModules}
+          />
+        );
+      })()}
 
       {iterationFor && (() => {
         const m = modules.find((mm) => mm.id === iterationFor);

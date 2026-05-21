@@ -132,6 +132,7 @@ export interface Module {
   updated_at: string;
   locked: boolean;   // true=付费未解锁，content 仅为试看片段
   is_new: boolean;   // true=管理员新发布、当前用户还未双击查看过；admin 永远 false
+  pending_submit: boolean;  // true=该私有模块正在审核「申请提交为公共模块」（owner 视角）
 }
 
 export const listModules = () => api.get<Module[]>("/modules");
@@ -211,6 +212,7 @@ export type WalletTxType =
   | "recharge"
   | "purchase"
   | "iteration_reward"
+  | "publish_reward"
   | "deposit_freeze"
   | "deposit_refund"
   | "admin_grant";
@@ -293,3 +295,63 @@ export const createEdge = (source_id: string, target_id: string, id?: string) =>
   api.post<Edge>("/edges", { source_id, target_id, ...(id ? { id } : {}) });
 
 export const deleteEdge = (id: string) => api.delete(`/edges/${id}`);
+
+// ---- Submit Requests（私有模块申请提交为公共模块）----
+export interface SubmitRequest {
+  id: string;
+  module_id: string;
+  module_title: string;
+  user_id: string;
+  user_email: string;
+  user_nickname: string | null;
+  user_avatar_url: string | null;
+  content_snapshot: unknown;
+  status: "pending" | "approved" | "rejected";
+  review_note: string | null;
+  reward_paid: number;
+  deposit_paid: number;
+  deposit_refunded: boolean;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface SubmitReviewView {
+  request: SubmitRequest;
+  pending_module: Module;
+  related_edges: Edge[];
+}
+
+/** 用户提交一条「私有模块申请变公共」的申请，冻结一笔押金。 */
+export const submitModule = (moduleId: string) =>
+  api.post<SubmitRequest>(`/modules/${moduleId}/submit`);
+
+export const listMySubmits = () =>
+  api.get<SubmitRequest[]>("/submit-requests/mine");
+
+export const getSubmitConfig = () =>
+  api.get<{ deposit: number }>("/submit-requests/config");
+
+/** 用户取消自己的待审申请（押金退还），仅 pending 可取消。 */
+export const cancelSubmit = (id: string) =>
+  api.delete(`/submit-requests/${id}`);
+
+// admin
+export const listSubmits = () => api.get<SubmitRequest[]>("/submit-requests");
+
+export const getPendingSubmitCount = () =>
+  api.get<{ count: number }>("/submit-requests/pending-count");
+
+export const getSubmitReviewView = (id: string) =>
+  api.get<SubmitReviewView>(`/submit-requests/${id}/preview`);
+
+export const reviewSubmit = (
+  id: string,
+  action: "approve" | "reject",
+  opts?: { review_note?: string; refund_deposit?: boolean },
+) => api.post<SubmitRequest>(`/submit-requests/${id}/review`, { action, ...opts });
+
+export const adminDeleteSubmit = (id: string) =>
+  api.delete(`/submit-requests/${id}/admin`);
+
+export const batchDeleteSubmits = (ids: string[]) =>
+  api.post<{ deleted: number }>("/submit-requests/batch-delete", { ids });
