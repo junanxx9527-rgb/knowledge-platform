@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ReactFlow, {
   Background, Controls, MiniMap,
   useNodesState, useEdgesState,
@@ -44,6 +44,17 @@ interface Props {
 export default function SubmitReviewGraph({
   publicModules, publicEdges, pendingModule, relatedEdges, onOpenContent,
 }: Props) {
+  // 跟踪深色模式，用于切换 ReactFlow 画布网格点的颜色
+  const [isDark, setIsDark] = useState(false);
+  useEffect(() => {
+    const el = document.documentElement;
+    const update = () => setIsDark(el.classList.contains("dark"));
+    update();
+    const obs = new MutationObserver(update);
+    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+
   const { rfNodes, rfEdges } = useMemo(() => {
     // 合并模块：公共图谱 + 待审节点
     const allModules = [...publicModules, pendingModule];
@@ -166,7 +177,7 @@ export default function SubmitReviewGraph({
         elementsSelectable={false}
         zoomOnDoubleClick={false}
       >
-        <Background gap={20} color="#e5e7eb" />
+        <Background gap={20} color={isDark ? "#374151" : "#e5e7eb"} />
         <Controls showInteractive={false} />
         <MiniMap
           nodeColor={(n) => {

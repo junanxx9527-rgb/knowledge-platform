@@ -19,6 +19,7 @@ import IterationDialog from "./IterationDialog";
 import ContributorsDialog from "./ContributorsDialog";
 import SubmitModuleDialog from "./SubmitModuleDialog";
 import { useGraphStore } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 import { rfRef } from "@/lib/rfRef";
 import {
   createEdge,
@@ -99,6 +100,18 @@ function collectDescendants(rootId: string, modules: Module[]): Set<string> {
 }
 
 export default function KnowledgeGraph() {
+  const t = useT();
+  // 跟踪深色模式，用于切换 ReactFlow 画布网格点的颜色（深色画布需要更暗的点）
+  const [isDark, setIsDark] = useState(false);
+  useEffect(() => {
+    const el = document.documentElement;
+    const update = () => setIsDark(el.classList.contains("dark"));
+    update();
+    const obs = new MutationObserver(update);
+    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+
   const {
     modules,
     edges: storeEdges,
@@ -454,7 +467,7 @@ export default function KnowledgeGraph() {
   const onEdgeDoubleClick: EdgeMouseHandler = useCallback(
     async (_, edge) => {
       if (!canDeleteEdge(edge.id)) return;  // 没权限的边静默忽略双击
-      if (!confirm("删除这条连线？")) return;
+      if (!confirm(t("kg.deleteEdgeConfirm"))) return;
       const deletedEdge = storeEdges.find((e) => e.id === edge.id);
       await deleteEdge(edge.id);
       storeRemoveEdge(edge.id);
@@ -471,7 +484,7 @@ export default function KnowledgeGraph() {
         });
       }
     },
-    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory, canDeleteEdge]
+    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory, canDeleteEdge, t]
   );
 
   const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
@@ -482,7 +495,7 @@ export default function KnowledgeGraph() {
   // ── Context menu actions ──────────────────────────────────────────────
   async function handleDeleteCascade(nodeId: string, nodeTitle: string) {
     setContextMenu(null);
-    if (!confirm(`删除模块「${nodeTitle}」及其所有子模块？无法恢复。`)) return;
+    if (!confirm(t("kg.deleteCascadeConfirm", { title: nodeTitle }))) return;
 
     const toDelete = collectDescendants(nodeId, modules);
     const deletedModules = topoSort(modules.filter((m) => toDelete.has(m.id)));
@@ -519,7 +532,7 @@ export default function KnowledgeGraph() {
   async function handleDeleteSelf(nodeId: string, nodeTitle: string) {
     setContextMenu(null);
     const mod = modules.find((m) => m.id === nodeId);
-    if (!confirm(`只删除「${nodeTitle}」本身？其子模块将保留并上移一级。`)) return;
+    if (!confirm(t("kg.deleteSelfConfirm", { title: nodeTitle }))) return;
 
     const orphanedChildren = modules.filter((m) => m.parent_id === nodeId);
     const newParentId = mod?.parent_id ?? null;
@@ -578,13 +591,13 @@ export default function KnowledgeGraph() {
 
   async function handleCancelSubmit(nodeId: string) {
     setContextMenu(null);
-    if (!confirm("取消该模块的发布审核？取消后押金会立即退还，你可以改进内容后再次申请。")) return;
+    if (!confirm(t("kg.cancelSubmitConfirm"))) return;
     try {
       // 找到这个模块的 pending 申请 ID（用户自己的列表）
       const r = await listMySubmits();
       const req = r.data.find((s) => s.module_id === nodeId && s.status === "pending");
       if (!req) {
-        alert("未找到对应的审核申请，可能已被处理。");
+        alert(t("kg.cancelSubmitNotFound"));
         await refreshModules();
         return;
       }
@@ -592,7 +605,7 @@ export default function KnowledgeGraph() {
       await refreshModules();
     } catch (err) {
       console.error("cancel submit failed:", err);
-      alert("取消失败，请稍后重试。");
+      alert(t("kg.cancelSubmitFailed"));
     }
   }
 
@@ -689,7 +702,7 @@ export default function KnowledgeGraph() {
         fitView
         deleteKeyCode={null}
       >
-        <Background gap={20} color="#e5e7eb" />
+        <Background gap={20} color={isDark ? "#374151" : "#e5e7eb"} />
         <Controls />
         <MiniMap
           nodeColor={(n) => {
@@ -755,11 +768,11 @@ export default function KnowledgeGraph() {
 
       {addingChildTo && (
         <div
-          className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20"
+          className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20 dark:bg-black/50"
           onClick={(e) => { if (e.target === e.currentTarget) setAddingChildTo(null); }}
         >
-          <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-5 w-72">
-            <div className="font-semibold text-gray-700 mb-3">添加下级模块</div>
+          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-5 w-72">
+            <div className="font-semibold text-gray-700 dark:text-gray-100 mb-3">{t("ctx.addChild")}</div>
             <input
               ref={addChildRef}
               value={newChildTitle}
@@ -768,8 +781,8 @@ export default function KnowledgeGraph() {
                 if (e.key === "Enter") submitAddChild();
                 if (e.key === "Escape") setAddingChildTo(null);
               }}
-              placeholder="模块名称"
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 mb-3"
+              placeholder={t("toolbar.titlePlaceholder")}
+              className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 mb-3"
             />
             <div className="flex gap-2">
               <button
@@ -777,13 +790,13 @@ export default function KnowledgeGraph() {
                 disabled={!newChildTitle.trim()}
                 className="flex-1 bg-blue-500 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
               >
-                添加
+                {t("kg.add")}
               </button>
               <button
                 onClick={() => setAddingChildTo(null)}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
+                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
               >
-                取消
+                {t("common.cancel")}
               </button>
             </div>
           </div>
@@ -792,18 +805,18 @@ export default function KnowledgeGraph() {
 
       {settingsFor && (
         <div
-          className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20"
+          className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20 dark:bg-black/50"
           onClick={(e) => { if (e.target === e.currentTarget) setSettingsFor(null); }}
         >
-          <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-5 w-80">
-            <div className="font-semibold text-gray-700 mb-1">模块设置</div>
-            <div className="text-xs text-gray-400 mb-4 truncate">
+          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-5 w-80">
+            <div className="font-semibold text-gray-700 dark:text-gray-100 mb-1">{t("kg.settingsTitle")}</div>
+            <div className="text-xs text-gray-400 dark:text-gray-500 mb-4 truncate">
               {modules.find((m) => m.id === settingsFor)?.title}
             </div>
 
-            <label className="text-xs text-gray-500 mb-1 block">售价（元，0 = 免费）</label>
+            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{t("kg.priceLabel")}</label>
             <div className="flex items-center gap-1 mb-4">
-              <span className="text-sm text-gray-400">¥</span>
+              <span className="text-sm text-gray-400 dark:text-gray-500">¥</span>
               <input
                 autoFocus
                 type="number"
@@ -815,7 +828,7 @@ export default function KnowledgeGraph() {
                   if (e.key === "Enter") submitSettings();
                   if (e.key === "Escape") setSettingsFor(null);
                 }}
-                className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                className="flex-1 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
               />
             </div>
 
@@ -824,13 +837,13 @@ export default function KnowledgeGraph() {
                 onClick={submitSettings}
                 className="flex-1 bg-blue-500 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-600"
               >
-                保存
+                {t("common.save")}
               </button>
               <button
                 onClick={() => setSettingsFor(null)}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
+                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
               >
-                取消
+                {t("common.cancel")}
               </button>
             </div>
           </div>

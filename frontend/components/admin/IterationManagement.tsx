@@ -6,36 +6,30 @@ import {
   IterationRequest,
 } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 
 const ModuleEditor = dynamic(() => import("@/components/editor/ModuleEditor"), { ssr: false });
 
 // 上次浏览迭代管理时已存在的申请 ID 集，用于标记本次「新到」的记录
 const SEEN_KEY = "kp_iteration_seen_ids";
+type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  pending: { label: "待审核", cls: "bg-amber-100 text-amber-700" },
-  approved: { label: "已通过", cls: "bg-green-100 text-green-700" },
-  rejected: { label: "已驳回", cls: "bg-gray-200 text-gray-600" },
+const STATUS: Record<string, { labelKey: string; cls: string }> = {
+  pending:  { labelKey: "app.status.pending",  cls: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
+  approved: { labelKey: "app.status.approved", cls: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300" },
+  rejected: { labelKey: "app.status.rejected", cls: "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300" },
 };
-
-function errMsg(e: unknown): string {
-  if (typeof e === "object" && e && "response" in e) {
-    const r = (e as { response?: { data?: { detail?: string } } }).response;
-    if (r?.data?.detail) return r.data.detail;
-  }
-  return "操作失败，请重试";
-}
 
 function fmt(t: string | null): string {
   return t ? new Date(t).toLocaleString() : "—";
 }
 
 /** 一条申请的押金状态文案。 */
-function depositText(it: IterationRequest): string {
-  if (!it.deposit_paid) return "无押金";
-  const amt = `¥${it.deposit_paid.toFixed(2)}`;
-  if (it.status === "pending") return `${amt}（已冻结）`;
-  return it.deposit_refunded ? `${amt}（已退还）` : `${amt}（已没收）`;
+function depositText(it: IterationRequest, t: TFn): string {
+  if (!it.deposit_paid) return t("sub.dep.none");
+  const amt = it.deposit_paid.toFixed(2);
+  if (it.status === "pending") return t("sub.dep.frozen", { amt });
+  return it.deposit_refunded ? t("sub.dep.refunded", { amt }) : t("sub.dep.forfeited", { amt });
 }
 
 /** 表格行的右键菜单：查看 / 审核 与 删除。 */
@@ -45,6 +39,7 @@ function RowMenu({
   x: number; y: number; it: IterationRequest;
   onClose: () => void; onReview: () => void; onDelete: () => void;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const pending = it.status === "pending";
@@ -77,28 +72,28 @@ function RowMenu({
   return (
     <div
       ref={ref}
-      className="fixed z-[1200] bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[168px] select-none"
+      className="fixed z-[1200] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1 min-w-[168px] select-none"
       style={{ left: pos.x, top: pos.y }}
     >
       <button
         onClick={onReview}
-        className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-2.5"
       >
         <span className="text-base">{pending ? "📝" : "👁"}</span>
-        {pending ? "审核申请" : "查看详情"}
+        {pending ? t("iter.menu.review") : t("sub.menu.view")}
       </button>
-      <div className="border-t border-gray-100 my-1" />
+      <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
       <button
         onClick={pending ? undefined : onDelete}
         disabled={pending}
-        className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+        className="w-full text-left px-4 py-2 text-sm text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
         <span className="text-base">🗑</span>
-        删除记录
+        {t("sub.menu.delete")}
       </button>
       {pending && (
-        <div className="px-4 pb-1.5 -mt-0.5 text-[11px] text-gray-400 leading-snug">
-          待审核的申请需先审核
+        <div className="px-4 pb-1.5 -mt-0.5 text-[11px] text-gray-400 dark:text-gray-500 leading-snug">
+          {t("sub.menu.pendingHint")}
         </div>
       )}
     </div>
@@ -107,6 +102,7 @@ function RowMenu({
 
 /** 迭代管理：管理员查看用户提交的模块迭代申请，并选择通过 / 驳回。 */
 export default function IterationManagement() {
+  const t = useT();
   const [items, setItems] = useState<IterationRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<IterationRequest | null>(null); // 当前查看/审核的申请
@@ -199,7 +195,8 @@ export default function IterationManagement() {
       load();
       refreshPending();
     } catch (e) {
-      alert(errMsg(e));
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      alert(detail || t("auth.error.generic"));
     } finally {
       setBusy(false);
     }
@@ -217,7 +214,8 @@ export default function IterationManagement() {
       load();
       refreshPending();
     } catch (e) {
-      alert(errMsg(e));
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      alert(detail || t("auth.error.generic"));
     } finally {
       setBusy(false);
     }
@@ -233,7 +231,7 @@ export default function IterationManagement() {
   /** 删除一条或多条记录（带确认）。 */
   async function doDelete(ids: string[]) {
     if (ids.length === 0) return;
-    if (!window.confirm(`确认删除 ${ids.length} 条迭代记录？删除后不可恢复。`)) return;
+    if (!window.confirm(t("iter.deleteConfirm", { n: ids.length }))) return;
     setBusy(true);
     try {
       if (ids.length === 1) await deleteIteration(ids[0]);
@@ -243,7 +241,8 @@ export default function IterationManagement() {
       load();
       refreshPending();
     } catch (e) {
-      alert(errMsg(e));
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      alert(detail || t("auth.error.generic"));
     } finally {
       setBusy(false);
     }
@@ -267,7 +266,7 @@ export default function IterationManagement() {
   }
 
   if (loading) {
-    return <div className="text-gray-400 text-sm px-6 py-8">加载中…</div>;
+    return <div className="text-gray-400 dark:text-gray-500 text-sm px-6 py-8">{t("common.loading")}</div>;
   }
 
   const pendingCount = items.filter((i) => i.status === "pending").length;
@@ -275,44 +274,44 @@ export default function IterationManagement() {
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
-      <h2 className="text-lg font-semibold text-gray-800 mb-1">迭代管理</h2>
-      <p className="text-sm text-gray-500 mb-6">
-        用户提交的模块迭代申请共 {items.length} 条，其中 {pendingCount} 条待审核
-        {newCount > 0 && <span className="text-red-500 font-medium">、{newCount} 条为新到</span>}。
-        通过后将用申请内容替换模块、退还押金并发放迭代奖励；驳回时可选择退还或没收押金。
+      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("admin.nav.iterations")}</h2>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+        {t("iter.adminDesc1", { total: items.length, pending: pendingCount })}
+        {newCount > 0 && <span className="text-red-500 dark:text-red-400 font-medium">{t("sub.descNew", { n: newCount })}</span>}
+        {t("iter.adminDesc2")}
       </p>
 
       {/* 批量删除工具栏：进入批量模式后常驻 */}
       {batchMode && (
-        <div className="flex items-center gap-3 mb-3 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5">
-          <span className="text-sm text-blue-700">
-            批量删除模式 · 已选中 <b>{selected.size}</b> 条
+        <div className="flex items-center gap-3 mb-3 bg-blue-50 border border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/30 rounded-lg px-4 py-2.5">
+          <span className="text-sm text-blue-700 dark:text-blue-300">
+            {t("sub.batchMode", { n: selected.size })}
           </span>
           <button
             onClick={() => doDelete([...selected])}
             disabled={busy || selected.size === 0}
             className="px-3 py-1 rounded-lg bg-red-500 text-white text-xs font-medium hover:bg-red-600 disabled:opacity-50"
           >
-            {busy ? "删除中…" : "删除选中"}
+            {busy ? t("sub.deleting") : t("sub.deleteSelected")}
           </button>
           <button
             onClick={exitBatch}
-            className="ml-auto text-xs text-gray-500 hover:text-gray-700"
+            className="ml-auto text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
           >
-            退出批量管理
+            {t("sub.exitBatch")}
           </button>
         </div>
       )}
 
       {items.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-12 text-center text-sm text-gray-400">
-          暂无迭代申请
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm px-6 py-12 text-center text-sm text-gray-400 dark:text-gray-500">
+          {t("iter.empty")}
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-gray-50 border-b border-gray-200">
+              <tr className="bg-gray-50 dark:bg-gray-900/40 border-b border-gray-200 dark:border-gray-700">
                 <th className="w-12 px-2 py-3 text-center">
                   {batchMode ? (
                     <input
@@ -320,38 +319,38 @@ export default function IterationManagement() {
                       checked={allSelected}
                       onChange={toggleAll}
                       disabled={deletable.length === 0}
-                      title={deletable.length === 0 ? "没有可删除的记录" : "全选 / 取消全选"}
+                      title={deletable.length === 0 ? t("sub.noDeletable") : t("sub.selectAll")}
                       className="align-middle accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                     />
                   ) : (
                     <div ref={headerMenuRef} className="relative inline-block">
                       <button
                         onClick={() => setHeaderMenu((o) => !o)}
-                        title="批量操作"
-                        className={`w-6 h-6 flex items-center justify-center rounded text-gray-500 hover:bg-gray-200 ${
-                          headerMenu ? "bg-gray-200" : ""
+                        title={t("sub.batchOps")}
+                        className={`w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 ${
+                          headerMenu ? "bg-gray-200 dark:bg-gray-700" : ""
                         }`}
                       >
                         ⋯
                       </button>
                       {headerMenu && (
-                        <div className="absolute top-7 left-0 z-[60] bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[140px]">
+                        <div className="absolute top-7 left-0 z-[60] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-1 min-w-[140px]">
                           <button
                             onClick={() => { setBatchMode(true); setHeaderMenu(false); }}
-                            className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                            className="w-full text-left px-3 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-2"
                           >
                             <span className="text-base">🗑</span>
-                            批量删除记录
+                            {t("sub.batchDelete")}
                           </button>
                         </div>
                       )}
                     </div>
                   )}
                 </th>
-                <th className="text-left px-5 py-3 font-medium text-gray-600">模块</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">申请人</th>
-                <th className="text-center px-4 py-3 font-medium text-gray-600">状态</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">提交时间</th>
+                <th className="text-left px-5 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.module")}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.applicant")}</th>
+                <th className="text-center px-4 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.status")}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.time")}</th>
               </tr>
             </thead>
             <tbody>
@@ -373,14 +372,14 @@ export default function IterationManagement() {
                       e.preventDefault();
                       setMenu({ x: e.clientX, y: e.clientY, it });
                     }}
-                    className={`border-b border-gray-100 last:border-0 transition-colors ${
+                    className={`border-b border-gray-100 dark:border-gray-700/60 last:border-0 transition-colors ${
                       batchMode && pending ? "cursor-default" : "cursor-pointer"
                     } ${
                       selected.has(it.id)
-                        ? "bg-blue-50"
+                        ? "bg-blue-50 dark:bg-blue-500/15"
                         : isNew
-                        ? "bg-red-50 hover:bg-red-100"
-                        : "hover:bg-gray-50"
+                        ? "bg-red-50 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20"
+                        : "hover:bg-gray-50 dark:hover:bg-gray-700/30"
                     }`}
                   >
                     <td
@@ -393,21 +392,21 @@ export default function IterationManagement() {
                           checked={selected.has(it.id)}
                           disabled={pending}
                           onChange={() => toggleOne(it.id)}
-                          title={pending ? "待审核记录不可删除" : ""}
+                          title={pending ? t("sub.pendingNoDelete") : ""}
                           className="align-middle accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
                         />
                       )}
                     </td>
-                    <td className={`px-5 py-3 ${isNew ? "text-red-600 font-medium" : "text-gray-800"}`}>
+                    <td className={`px-5 py-3 ${isNew ? "text-red-600 dark:text-red-400 font-medium" : "text-gray-800 dark:text-gray-100"}`}>
                       {it.module_title}
                     </td>
-                    <td className="px-4 py-3 text-gray-600">{it.user_email}</td>
+                    <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{it.user_email}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${st.cls}`}>
-                        {st.label}
+                        {t(st.labelKey)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{fmt(it.created_at)}</td>
+                    <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{fmt(it.created_at)}</td>
                   </tr>
                 );
               })}
@@ -417,8 +416,8 @@ export default function IterationManagement() {
       )}
 
       {items.length > 0 && (
-        <p className="text-[11px] text-gray-400 mt-2">
-          提示：点击记录可查看 / 审核，右键可删除单条；表头左上角 ⋯ 进入批量删除（待审核记录需先完成审核才能删除）。
+        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-2">
+          {t("iter.tip")}
         </p>
       )}
 
@@ -445,106 +444,104 @@ export default function IterationManagement() {
       {/* 审核 / 查看详情弹窗 */}
       {active && (
         <div
-          className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30"
+          className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30 dark:bg-black/50"
           onClick={(e) => { if (e.target === e.currentTarget && !busy) setActive(null); }}
         >
-          <div className="bg-white border border-gray-200 rounded-xl shadow-xl w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
+          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
             {/* 头部 */}
-            <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 flex-shrink-0">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700 flex-shrink-0">
               <div className="min-w-0">
-                <span className="font-semibold text-gray-800">迭代申请</span>
-                <span className="text-sm text-gray-400 ml-2">{active.module_title}</span>
+                <span className="font-semibold text-gray-800 dark:text-gray-100">{t("iter.reviewTitle")}</span>
+                <span className="text-sm text-gray-400 dark:text-gray-500 ml-2">{active.module_title}</span>
               </div>
-              <button onClick={() => setActive(null)} className="text-gray-400 hover:text-gray-600 text-sm shrink-0">
+              <button onClick={() => setActive(null)} className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-sm shrink-0">
                 ✕
               </button>
             </div>
 
             <div className="px-5 py-4 overflow-y-auto flex-1 flex flex-col gap-4">
               {/* 元信息 */}
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-500">
-                <span>申请人：<span className="text-gray-700">{active.user_email}</span></span>
-                <span>提交时间：{fmt(active.created_at)}</span>
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                <span>{t("iter.metaApplicant")}<span className="text-gray-700 dark:text-gray-200">{active.user_email}</span></span>
+                <span>{t("iter.metaSubmitTime")}{fmt(active.created_at)}</span>
                 <span>
-                  状态：
+                  {t("iter.metaStatus")}
                   <span className={`ml-1 px-1.5 py-0.5 rounded ${(STATUS[active.status] ?? STATUS.pending).cls}`}>
-                    {(STATUS[active.status] ?? STATUS.pending).label}
+                    {t((STATUS[active.status] ?? STATUS.pending).labelKey)}
                   </span>
                 </span>
-                <span>押金：<span className="text-gray-700">{depositText(active)}</span></span>
+                <span>{t("iter.metaDeposit")}<span className="text-gray-700 dark:text-gray-200">{depositText(active, t)}</span></span>
                 {active.status !== "pending" && (
-                  <span>处理时间：{fmt(active.reviewed_at)}</span>
+                  <span>{t("iter.metaReviewTime")}{fmt(active.reviewed_at)}</span>
                 )}
                 {active.status === "approved" && (
-                  <span>发放奖励：<span className="text-amber-600 font-medium">¥{active.reward_paid.toFixed(2)}</span></span>
+                  <span>{t("iter.metaReward")}<span className="text-amber-600 dark:text-amber-400 font-medium">¥{active.reward_paid.toFixed(2)}</span></span>
                 )}
               </div>
 
               {active.review_note && (
-                <div className="text-xs bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-gray-600">
-                  审核备注：{active.review_note}
+                <div className="text-xs bg-gray-50 border border-gray-200 dark:bg-gray-900/40 dark:border-gray-700 rounded-lg px-3 py-2 text-gray-600 dark:text-gray-300">
+                  {t("iter.reviewNote", { note: active.review_note })}
                 </div>
               )}
 
               {/* 迭代介绍 */}
               <div>
-                <div className="text-sm font-medium text-gray-700 mb-1">迭代介绍</div>
-                <div className="text-sm text-gray-600 whitespace-pre-wrap border border-gray-200 rounded-lg px-3 py-2 bg-gray-50">
+                <div className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">{t("iter.introLabel")}</div>
+                <div className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-gray-50 dark:bg-gray-900/40">
                   {active.intro}
                 </div>
               </div>
 
               {/* 完整内容 */}
               <div>
-                <div className="text-sm font-medium text-gray-700 mb-1">迭代后的完整内容</div>
-                <div className="border border-gray-200 rounded-lg overflow-hidden h-[320px]">
+                <div className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">{t("iter.fullContent")}</div>
+                <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden h-[320px]">
                   <ModuleEditor key={active.id} content={active.content} readOnly />
                 </div>
               </div>
 
               {/* 驳回子表单 */}
               {rejecting && (
-                <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-3">
-                  <div className="text-sm font-medium text-gray-700">驳回这条申请</div>
+                <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-gray-50 dark:bg-gray-900/40 flex flex-col gap-3">
+                  <div className="text-sm font-medium text-gray-700 dark:text-gray-200">{t("iter.rejectThis")}</div>
                   <div>
-                    <label className="text-xs text-gray-500 block mb-1">驳回理由（可选，将展示给申请人）</label>
+                    <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1">{t("iter.rejectNoteLabel")}</label>
                     <textarea
                       value={rejectNote}
                       onChange={(e) => setRejectNote(e.target.value)}
                       rows={2}
-                      placeholder="例如：内容与原模块差异不大 / 存在明显错误…"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
+                      placeholder={t("iter.rejectNotePlaceholder")}
+                      className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
                     />
                   </div>
                   {active.deposit_paid > 0 && (
                     <div>
-                      <label className="text-xs text-gray-500 block mb-1">押金处理</label>
+                      <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1">{t("iter.depositHandling")}</label>
                       <div className="flex gap-2">
                         <button
                           onClick={() => setRejectRefund(true)}
                           className={`flex-1 rounded-lg py-1.5 text-sm font-medium border transition-colors ${
                             rejectRefund
                               ? "bg-blue-500 text-white border-blue-500"
-                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50"
+                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
                           }`}
                         >
-                          退还押金 ¥{active.deposit_paid.toFixed(2)}
+                          {t("iter.refundDeposit", { amt: active.deposit_paid.toFixed(2) })}
                         </button>
                         <button
                           onClick={() => setRejectRefund(false)}
                           className={`flex-1 rounded-lg py-1.5 text-sm font-medium border transition-colors ${
                             !rejectRefund
                               ? "bg-red-500 text-white border-red-500"
-                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50"
+                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
                           }`}
                         >
-                          没收押金 ¥{active.deposit_paid.toFixed(2)}
+                          {t("iter.forfeitDeposit", { amt: active.deposit_paid.toFixed(2) })}
                         </button>
                       </div>
-                      <p className="text-[11px] text-gray-400 mt-1">
-                        {rejectRefund
-                          ? "善意但质量不足的提交，建议退还押金。"
-                          : "恶意 / 刷量提交，可没收押金作为惩罚。"}
+                      <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+                        {rejectRefund ? t("iter.refundHint") : t("iter.forfeitHint")}
                       </p>
                     </div>
                   )}
@@ -553,29 +550,29 @@ export default function IterationManagement() {
             </div>
 
             {/* 底部操作 */}
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 flex-shrink-0">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700 flex-shrink-0">
               {active.status !== "pending" ? (
                 <button
                   onClick={() => setActive(null)}
-                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
+                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
                 >
-                  关闭
+                  {t("common.close")}
                 </button>
               ) : rejecting ? (
                 <>
                   <button
                     onClick={() => setRejecting(false)}
                     disabled={busy}
-                    className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 disabled:opacity-50"
+                    className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 disabled:opacity-50"
                   >
-                    返回
+                    {t("iter.back")}
                   </button>
                   <button
                     onClick={confirmReject}
                     disabled={busy}
                     className="bg-red-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-red-600 disabled:opacity-50"
                   >
-                    {busy ? "处理中…" : "确认驳回"}
+                    {busy ? t("common.processing") : t("iter.confirmReject")}
                   </button>
                 </>
               ) : (
@@ -583,16 +580,16 @@ export default function IterationManagement() {
                   <button
                     onClick={() => setRejecting(true)}
                     disabled={busy}
-                    className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                    className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 disabled:opacity-50"
                   >
-                    驳回
+                    {t("iter.reject")}
                   </button>
                   <button
                     onClick={approve}
                     disabled={busy}
                     className="bg-green-600 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-50"
                   >
-                    {busy ? "处理中…" : "通过并更新模块"}
+                    {busy ? t("common.processing") : t("iter.approveUpdate")}
                   </button>
                 </>
               )}

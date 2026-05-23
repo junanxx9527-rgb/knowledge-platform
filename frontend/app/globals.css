@@ -1,10 +1,88 @@
 @import "tailwindcss";
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+/* 让 `dark:` 工具类跟随 <html>.dark 类（手动切换），而非默认的 prefers-color-scheme。
+   「跟随系统」由 JS 解析后写入 .dark，所以这里统一走 class 模式即可。 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Swiss 设计令牌 ────────────────────────────────────────────────────
+   国际主义风格：单一无衬线字族 · 发丝线取代投影 · 单一强调色（国际橙）·
+   方角 · 左对齐网格 · 数字作为构图元素（folio 编号）。
+   语义色变量随 .dark 翻转；强调色 accent 在明暗两态保持一致（构图锚点）。
+   节点三色（工具蓝 / 技能琥珀 / 原理紫）是图谱里的「数据语义色」，单列保留。 */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+
+  /* 图谱节点数据语义色（已验收锁定，勿改色值） */
+  --color-node-tool: #3b82f6;
+  --color-node-skill: #f59e0b;
+  --color-node-principle: #8b5cf6;
+
+  --font-sans: "Helvetica Neue", Helvetica, Arial, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
-/* Tiptap 编辑器样式 */
+:root {
+  --paper: #ffffff;
+  --paper-2: #f4f4f5;
+  --ink: #111111;
+  --muted: #6b6b6b;
+  --rule: rgba(0, 0, 0, 0.14);
+  --rule-strong: rgba(0, 0, 0, 0.82);
+  /* 强调色（国际橙），明暗两态一致 */
+  --accent: #ff4f00;
+  --accent-fg: #ffffff;
+}
+
+.dark {
+  --paper: #0a0a0a;
+  --paper-2: #161616;
+  --ink: #f2f2f2;
+  --muted: #969696;
+  --rule: rgba(255, 255, 255, 0.16);
+  --rule-strong: rgba(255, 255, 255, 0.82);
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Swiss 工具类：制表数字（folio 编号、计数、价格对齐用） */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* Chrome 自动填充：默认会强行加一层浅灰底，破坏透明下划线输入框。
+   用 --paper 底色的超大内阴影盖掉它（输入框都坐在 bg-paper 面板上，视觉等于透明），
+   文字色锁成 --ink，并把过渡拖到极长防止回填时闪一下黄。 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--paper) inset;
+  box-shadow: 0 0 0 1000px var(--paper) inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+/* ── Tiptap 编辑器样式（对齐 Swiss 令牌） ───────────────────────────── */
 .ProseMirror {
   outline: none;
   min-height: 400px;
@@ -12,29 +90,32 @@ body {
 
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
-  color: #9ca3af;
+  color: var(--muted);
   pointer-events: none;
   float: left;
   height: 0;
 }
 
 .ProseMirror code {
-  background: #f3f4f6;
+  font-family: var(--font-mono);
+  background: var(--paper-2);
   padding: 0.1em 0.3em;
-  border-radius: 3px;
+  border: 1px solid var(--rule);
   font-size: 0.9em;
 }
 
 .ProseMirror pre {
-  background: #1f2937;
-  color: #f9fafb;
+  font-family: var(--font-mono);
+  background: #0a0a0a;
+  color: #f2f2f2;
   padding: 1em;
-  border-radius: 8px;
+  border: 1px solid var(--rule);
   overflow-x: auto;
 }
 
 .ProseMirror pre code {
   background: none;
+  border: none;
   color: inherit;
   padding: 0;
 }
@@ -51,8 +132,7 @@ body {
 }
 
 /* 私有模块「审核中」呼吸边框：琥珀色光晕，1.6s 一周期。
-   通过在节点根元素上加 .submit-pending-pulse 启用——和搜索高亮的 boxShadow 互斥
-   （审核中节点不会同时处于搜索高亮态，二者不并存）。 */
+   和搜索高亮的 boxShadow 互斥（审核中节点不会同时处于搜索高亮态）。 */
 @keyframes submitPendingPulse {
   0%, 100% {
     box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 0 12px rgba(245, 158, 11, 0.35);
@@ -63,4 +143,31 @@ body {
 }
 .submit-pending-pulse {
   animation: submitPendingPulse 1.6s ease-in-out infinite;
+}
+
+/* ── ReactFlow 深色模式 ──────────────────────────────────────────────
+   ReactFlow v11 的 Controls / MiniMap / 属性条默认浅色，深色画布下会刺眼，
+   这里在 .dark 下覆盖成深色，并改用 1px 边框而非阴影，贴合 Swiss。 */
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid var(--rule);
+}
+.react-flow__controls-button {
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  border-radius: 0;
+}
+.react-flow__controls-button:hover {
+  background: var(--paper-2);
+}
+.react-flow__controls-button svg {
+  fill: currentColor;
+}
+.dark .react-flow__minimap {
+  background-color: var(--paper-2);
+}
+.react-flow__attribution {
+  background: transparent;
+  color: var(--muted);
 }

@@ -4,6 +4,7 @@ import { Handle, Position, NodeProps } from "reactflow";
 import { useRouter } from "next/navigation";
 import { useGraphStore } from "@/lib/store";
 import { updateModule as apiUpdateModule, markModuleSeen } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 const TYPE_COLOR: Record<string, string> = {
   tool: "bg-blue-100 border-blue-400",
@@ -14,10 +15,10 @@ const TYPE_COLOR: Record<string, string> = {
 // 私有模块（用户自建）统一绿色，与公共模块明显区分
 const OWNED_COLOR = "bg-emerald-100 border-emerald-500";
 
-const TYPE_LABEL: Record<string, string> = {
-  tool: "工具",
-  skill: "技能",
-  principle: "原理",
+const TYPE_LABEL_KEY: Record<string, string> = {
+  tool: "node.typeShort.tool",
+  skill: "node.typeShort.skill",
+  principle: "node.typeShort.principle",
 };
 
 /** 付费模块的价格/锁定标记：locked=未解锁(琥珀锁)，否则免费查看权限(绿色价签)。 */
@@ -38,6 +39,7 @@ function PriceBadge({ price, locked }: { price?: number; locked?: boolean }) {
 
 export default memo(function ModuleNode({ data, id }: NodeProps) {
   const router = useRouter();
+  const t = useT();
   const { renamingId, setRenamingId, searchQuery, updateModule: storeUpdate, pushHistory } = useGraphStore();
 
   // 双击节点进入模块详情页（管理员和普通用户都可查看）
@@ -110,13 +112,13 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
     if (!pendingSubmit) return null;
     return (
       <span
-        title="模块正在审核中，期间不能编辑内容、删除或调整与公共模块的关系"
+        title={t("node.pendingTitle")}
         className={`absolute z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full font-medium
           bg-amber-100 text-amber-700 border border-amber-300 shadow-sm pointer-events-none ${
             small ? "text-[9px] -top-2 -left-2" : "text-[10px] -top-2 -left-2"
           }`}
       >
-        ⏳ 审核中
+        ⏳ {t("node.pending")}
       </span>
     );
   }
@@ -141,17 +143,17 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
           {data.isNew && (
             <span
               className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"
-              title="管理员新发布，双击查看后取消提醒"
+              title={t("node.newTitle")}
             />
           )}
           <div className="flex items-center justify-between gap-2 mb-0.5">
             <span className="text-xs text-gray-500 flex items-center gap-1">
               {data.isOwned && (
                 <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 leading-tight">
-                  个人
+                  {t("toolbar.private")}
                 </span>
               )}
-              {TYPE_LABEL[data.module_type] ?? data.module_type}
+              {TYPE_LABEL_KEY[data.module_type] ? t(TYPE_LABEL_KEY[data.module_type]) : data.module_type}
             </span>
             <PriceBadge price={data.price} locked={data.locked} />
           </div>
@@ -189,7 +191,7 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
       {data.isNew && (
         <span
           className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white z-10"
-          title="管理员新发布，双击查看后取消提醒"
+          title={t("node.newTitle")}
         />
       )}
       <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
@@ -198,10 +200,10 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
         <span className="text-xs text-gray-500 flex items-center gap-1">
           {data.isOwned && (
             <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 leading-tight">
-              个人
+              {t("toolbar.private")}
             </span>
           )}
-          {TYPE_LABEL[data.module_type] ?? data.module_type}
+          {TYPE_LABEL_KEY[data.module_type] ? t(TYPE_LABEL_KEY[data.module_type]) : data.module_type}
         </span>
         <PriceBadge price={data.price} locked={data.locked} />
       </div>

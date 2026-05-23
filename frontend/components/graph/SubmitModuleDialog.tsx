@@ -3,14 +3,7 @@ import { useEffect, useState } from "react";
 import { submitModule, getSubmitConfig, getMe } from "@/lib/api";
 import type { Module } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
-
-function errMsg(e: unknown): string {
-  if (typeof e === "object" && e && "response" in e) {
-    const r = (e as { response?: { data?: { detail?: string } } }).response;
-    if (r?.data?.detail) return r.data.detail;
-  }
-  return "提交失败，请重试";
-}
+import { useT } from "@/lib/i18n";
 
 interface Props {
   module: Module;
@@ -20,6 +13,7 @@ interface Props {
 
 /** 用户私有模块「申请提交模块」弹窗：确认押金 → 提交。提交成功后该模块进入「审核中」冻结态。 */
 export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Props) {
+  const t = useT();
   const currentUser = useGraphStore((s) => s.currentUser);
   const setCurrentUser = useGraphStore((s) => s.setCurrentUser);
 
@@ -49,7 +43,8 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
       onSubmitted();
       setDone(true);
     } catch (e) {
-      setError(errMsg(e));
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(detail || t("common.submitFailed"));
     } finally {
       setBusy(false);
     }
@@ -57,78 +52,78 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
 
   return (
     <div
-      className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30"
+      className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30 dark:bg-black/50"
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
     >
-      <div className="bg-white border border-gray-200 rounded-xl shadow-xl w-[480px] max-w-[94vw] flex flex-col">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-[480px] max-w-[94vw] flex flex-col">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700">
           <div className="min-w-0">
-            <span className="font-semibold text-gray-800">申请提交模块</span>
-            <span className="text-sm text-gray-400 ml-2">{module.title}</span>
+            <span className="font-semibold text-gray-800 dark:text-gray-100">{t("submit.title")}</span>
+            <span className="text-sm text-gray-400 dark:text-gray-500 ml-2">{module.title}</span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-sm">✕</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-sm">✕</button>
         </div>
 
         {done ? (
           <div className="px-6 py-10 text-center">
             <div className="text-4xl mb-3">📤</div>
-            <div className="font-semibold text-gray-800 mb-1">申请已提交</div>
-            <p className="text-xs text-gray-500 mb-6 leading-relaxed">
-              管理员审核期间，该模块会被标记为「审核中」并冻结：
+            <div className="font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("submit.submitted")}</div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
+              {t("submit.done1")}
               <br />
-              不能修改内容 / 删除 / 调整与公共模块的关系。
+              {t("submit.done2")}
               <br />
-              如需变动，右键模块选「取消审核」。
+              {t("submit.done3")}
             </p>
             <button
               onClick={onClose}
               className="bg-blue-500 text-white rounded-lg px-6 py-2 text-sm font-medium hover:bg-blue-600"
             >
-              完成
+              {t("common.done")}
             </button>
           </div>
         ) : (
           <>
             <div className="px-5 py-4 flex flex-col gap-3 text-sm">
-              <p className="text-gray-600 leading-relaxed">
-                把这个私有模块申请发布为<strong>公共模块</strong>，提交给管理员审核。
+              <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
+                {t("submit.desc")}
               </p>
-              <ul className="text-xs text-gray-500 leading-relaxed pl-5 list-disc space-y-1">
-                <li>审核通过：模块对所有用户可见，按「奖励管理」配置发放发布奖励。</li>
-                <li>审核期间该模块完全冻结，子模块仍归你私有。</li>
-                <li>通过后由你自己挂的私有子模块仍只对你可见；你不再可改这个模块。</li>
-                <li>驳回时由管理员决定退还或没收押金；可改进后再次申请。</li>
+              <ul className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed pl-5 list-disc space-y-1">
+                <li>{t("submit.li1")}</li>
+                <li>{t("submit.li2")}</li>
+                <li>{t("submit.li3")}</li>
+                <li>{t("submit.li4")}</li>
               </ul>
 
               {deposit !== null && deposit > 0 && (
                 <div
                   className={`text-xs rounded-lg px-3 py-2 border leading-relaxed ${
                     notEnough
-                      ? "bg-red-50 border-red-200 text-red-600"
-                      : "bg-amber-50 border-amber-200 text-amber-700"
+                      ? "bg-red-50 border-red-200 text-red-600 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300"
+                      : "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300"
                   }`}
                 >
                   {notEnough
-                    ? `余额不足：申请需冻结押金 ¥${deposit.toFixed(2)}，当前余额仅 ¥${balance.toFixed(2)}。请先充值。`
-                    : `提交将从钱包冻结押金 ¥${deposit.toFixed(2)}（当前余额 ¥${balance.toFixed(2)}）。通过 / 取消时全额退还；驳回由管理员决定退还或没收。`}
+                    ? t("submit.notEnough", { amt: deposit.toFixed(2), bal: balance.toFixed(2) })
+                    : t("submit.depositNote", { amt: deposit.toFixed(2), bal: balance.toFixed(2) })}
                 </div>
               )}
               {deposit === 0 && (
-                <div className="text-xs rounded-lg px-3 py-2 border border-gray-200 bg-gray-50 text-gray-500">
-                  当前未配置押金，可直接提交。
+                <div className="text-xs rounded-lg px-3 py-2 border border-gray-200 bg-gray-50 text-gray-500 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-400">
+                  {t("submit.noDeposit")}
                 </div>
               )}
 
-              {error && <p className="text-xs text-red-500">{error}</p>}
+              {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
             </div>
 
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700">
               <button
                 onClick={onClose}
                 disabled={busy}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 disabled:opacity-50"
+                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 disabled:opacity-50"
               >
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 onClick={submit}
@@ -136,10 +131,10 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
                 className="bg-blue-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
               >
                 {busy
-                  ? "提交中…"
+                  ? t("common.submitting")
                   : deposit && deposit > 0
-                  ? `确认提交（冻结押金 ¥${deposit.toFixed(2)}）`
-                  : "确认提交"}
+                  ? t("submit.confirmWithDeposit", { amt: deposit.toFixed(2) })
+                  : t("submit.confirm")}
               </button>
             </div>
           </>

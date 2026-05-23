@@ -4,17 +4,9 @@ import dynamic from "next/dynamic";
 import { submitIteration, getIterationConfig, getMe } from "@/lib/api";
 import type { Module } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 
 const ModuleEditor = dynamic(() => import("@/components/editor/ModuleEditor"), { ssr: false });
-
-/** 从 axios 异常里取后端 detail 文案。 */
-function errMsg(e: unknown): string {
-  if (typeof e === "object" && e && "response" in e) {
-    const r = (e as { response?: { data?: { detail?: string } } }).response;
-    if (r?.data?.detail) return r.data.detail;
-  }
-  return "提交失败，请重试";
-}
 
 interface Props {
   module: Module;
@@ -24,6 +16,7 @@ interface Props {
 /** 用户对某模块发起「申请迭代」：填写迭代介绍 + 完整内容，提交至管理员审核。
  *  提交时会从钱包冻结一笔押金（金额由管理后台配置）。 */
 export default function IterationDialog({ module, onClose }: Props) {
+  const t = useT();
   const currentUser = useGraphStore((s) => s.currentUser);
   const setCurrentUser = useGraphStore((s) => s.setCurrentUser);
 
@@ -47,7 +40,7 @@ export default function IterationDialog({ module, onClose }: Props) {
 
   async function submit() {
     if (!intro.trim()) {
-      setError("请填写迭代介绍");
+      setError(t("iter.introRequired"));
       return;
     }
     setBusy(true);
@@ -61,7 +54,8 @@ export default function IterationDialog({ module, onClose }: Props) {
       } catch { /* 余额刷新失败不影响提交结果 */ }
       setDone(true);
     } catch (e) {
-      setError(errMsg(e));
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(detail || t("common.submitFailed"));
     } finally {
       setBusy(false);
     }
@@ -69,33 +63,33 @@ export default function IterationDialog({ module, onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30"
+      className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30 dark:bg-black/50"
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
     >
-      <div className="bg-white border border-gray-200 rounded-xl shadow-xl w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
         {/* 头部 */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700 flex-shrink-0">
           <div className="min-w-0">
-            <span className="font-semibold text-gray-800">申请迭代</span>
-            <span className="text-sm text-gray-400 ml-2">{module.title}</span>
+            <span className="font-semibold text-gray-800 dark:text-gray-100">{t("iter.title")}</span>
+            <span className="text-sm text-gray-400 dark:text-gray-500 ml-2">{module.title}</span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-sm shrink-0">✕</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-sm shrink-0">✕</button>
         </div>
 
         {done ? (
           <div className="px-6 py-12 text-center">
             <div className="text-4xl mb-3">✅</div>
-            <div className="font-semibold text-gray-800 mb-1">迭代申请已提交</div>
-            <p className="text-xs text-gray-500 mb-6 leading-relaxed">
+            <div className="font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("iter.submitted")}</div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
               {deposit && deposit > 0
-                ? `已冻结押金 ¥${deposit.toFixed(2)}。审核通过后押金退还并发放迭代奖励；驳回时由管理员决定是否退还押金。`
-                : "管理员审核通过后，迭代奖励将计入你的钱包，模块内容也会更新。"}
+                ? t("iter.doneDeposit", { amt: deposit.toFixed(2) })
+                : t("iter.doneNoDeposit")}
             </p>
             <button
               onClick={onClose}
               className="bg-blue-500 text-white rounded-lg px-6 py-2 text-sm font-medium hover:bg-blue-600"
             >
-              完成
+              {t("common.done")}
             </button>
           </div>
         ) : (
@@ -103,26 +97,26 @@ export default function IterationDialog({ module, onClose }: Props) {
             <div className="px-5 py-4 overflow-y-auto flex-1 flex flex-col gap-4">
               {/* 迭代介绍 */}
               <div>
-                <label className="text-sm font-medium text-gray-700 block mb-1">迭代介绍</label>
-                <p className="text-xs text-gray-400 mb-1.5">
-                  说明这次迭代相对原模块改了什么，方便管理员审核对比。
+                <label className="text-sm font-medium text-gray-700 dark:text-gray-200 block mb-1">{t("iter.introLabel")}</label>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">
+                  {t("iter.introHint")}
                 </p>
                 <textarea
                   value={intro}
                   onChange={(e) => setIntro(e.target.value)}
                   rows={3}
-                  placeholder="例如：补充了 xx 章节、修正了 xx 处错误说明、重写了 xx 示例…"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
+                  placeholder={t("iter.introPlaceholder")}
+                  className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
                 />
               </div>
 
               {/* 完整内容 */}
               <div className="flex flex-col">
-                <label className="text-sm font-medium text-gray-700 block mb-1">完整内容</label>
-                <p className="text-xs text-gray-400 mb-1.5">
-                  已预填模块当前内容，请在此基础上修改为你的迭代版本。
+                <label className="text-sm font-medium text-gray-700 dark:text-gray-200 block mb-1">{t("iter.contentLabel")}</label>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">
+                  {t("iter.contentHint")}
                 </p>
-                <div className="border border-gray-300 rounded-lg overflow-hidden h-[340px]">
+                <div className="border border-gray-300 dark:border-gray-600 rounded-lg overflow-hidden h-[340px]">
                   <ModuleEditor content={frozenContent} onChange={setContent} />
                 </div>
               </div>
@@ -132,27 +126,27 @@ export default function IterationDialog({ module, onClose }: Props) {
                 <div
                   className={`text-xs rounded-lg px-3 py-2 border leading-relaxed ${
                     notEnough
-                      ? "bg-red-50 border-red-200 text-red-600"
-                      : "bg-amber-50 border-amber-200 text-amber-700"
+                      ? "bg-red-50 border-red-200 text-red-600 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300"
+                      : "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300"
                   }`}
                 >
                   {notEnough
-                    ? `余额不足：发起迭代需冻结押金 ¥${deposit.toFixed(2)}，当前余额仅 ¥${balance.toFixed(2)}。请先点右上角「💰 余额」充值。`
-                    : `提交将从钱包冻结押金 ¥${deposit.toFixed(2)}（当前余额 ¥${balance.toFixed(2)}）。审核通过后全额退还；驳回时由管理员决定退还或没收。`}
+                    ? t("iter.notEnough", { amt: deposit.toFixed(2), bal: balance.toFixed(2) })
+                    : t("iter.depositNote", { amt: deposit.toFixed(2), bal: balance.toFixed(2) })}
                 </div>
               )}
 
-              {error && <p className="text-xs text-red-500">{error}</p>}
+              {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
             </div>
 
             {/* 底部操作 */}
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 flex-shrink-0">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700 flex-shrink-0">
               <button
                 onClick={onClose}
                 disabled={busy}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 disabled:opacity-50"
+                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 disabled:opacity-50"
               >
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 onClick={submit}
@@ -160,10 +154,10 @@ export default function IterationDialog({ module, onClose }: Props) {
                 className="bg-blue-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
               >
                 {busy
-                  ? "提交中…"
+                  ? t("common.submitting")
                   : deposit && deposit > 0
-                  ? `提交申请（冻结押金 ¥${deposit.toFixed(2)}）`
-                  : "提交申请"}
+                  ? t("iter.submitWithDeposit", { amt: deposit.toFixed(2) })
+                  : t("iter.submit")}
               </button>
             </div>
           </>

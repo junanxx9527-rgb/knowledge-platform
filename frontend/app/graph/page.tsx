@@ -7,11 +7,13 @@ import WalletButton from "@/components/WalletButton";
 import Avatar from "@/components/Avatar";
 import { listModules, listEdges, getMe, resetMyPositions } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 
 const KnowledgeGraph = dynamic(() => import("@/components/graph/KnowledgeGraph"), { ssr: false });
 
 export default function GraphPage() {
   const router = useRouter();
+  const t = useT();
   const {
     setModules, setEdges, searchQuery, setSearchQuery, currentUser, setCurrentUser,
     pendingIterations, refreshPendingIterations,
@@ -53,28 +55,28 @@ export default function GraphPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center text-gray-400">
-        加载中…
+      <div className="flex h-screen items-center justify-center text-gray-400 dark:text-gray-500">
+        {t("common.loading")}
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen relative bg-gray-50">
+    <div className="h-screen w-screen relative bg-gray-50 dark:bg-gray-900">
       {/* 顶部栏 */}
-      <div className="absolute top-0 left-0 right-0 h-12 bg-white border-b border-gray-200 flex items-center px-4 z-20 gap-4">
-        <span className="font-semibold text-gray-700 shrink-0">知识图谱</span>
+      <div className="absolute top-0 left-0 right-0 h-12 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center px-4 z-20 gap-4">
+        <span className="font-semibold text-gray-700 dark:text-gray-100 shrink-0">{t("graph.title")}</span>
 
         {/* 搜索框 */}
         <div className="relative">
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索模块…"
-            className="border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 text-sm w-52 focus:outline-none focus:ring-2 focus:ring-blue-300 bg-gray-50"
+            placeholder={t("graph.search.placeholder")}
+            className="border border-gray-200 dark:border-gray-600 rounded-lg pl-8 pr-3 py-1.5 text-sm w-52 focus:outline-none focus:ring-2 focus:ring-blue-300 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500"
           />
           <svg
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 dark:text-gray-500 pointer-events-none"
             fill="none" stroke="currentColor" viewBox="0 0 24 24"
           >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -83,22 +85,22 @@ export default function GraphPage() {
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs leading-none"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-xs leading-none"
             >
               ✕
             </button>
           )}
         </div>
 
-        <span className="text-xs text-gray-400 hidden md:block">
-          双击节点编辑 · 右键节点操作 · 拖入另一节点建立层级 · 拖出解除层级
+        <span className="text-xs text-gray-400 dark:text-gray-500 hidden md:block">
+          {t("graph.hint")}
         </span>
 
         <div className="ml-auto flex items-center gap-3">
           {currentUser && currentUser.role !== "admin" && (
             <button
               onClick={async () => {
-                if (!confirm("恢复默认布局？你拖动过的所有模块位置将清空，回到管理员默认布局。")) return;
+                if (!confirm(t("graph.resetConfirm"))) return;
                 try {
                   await resetMyPositions();
                   const r = await listModules();
@@ -107,19 +109,19 @@ export default function GraphPage() {
                   console.error("reset positions failed:", err);
                 }
               }}
-              className="text-xs text-gray-500 hover:text-gray-700 font-medium"
-              title="把图谱布局恢复到管理员的默认样式"
+              className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 font-medium"
+              title={t("graph.resetTitle")}
             >
-              恢复默认布局
+              {t("graph.reset")}
             </button>
           )}
           <WalletButton />
           {currentUser?.role === "admin" && (
             <button
               onClick={() => router.push("/admin")}
-              className="text-xs text-blue-500 hover:text-blue-700 font-medium flex items-center gap-1.5"
+              className="text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium flex items-center gap-1.5"
             >
-              管理后台
+              {t("graph.adminPanel")}
               {(pendingIterations + pendingSubmits) > 0 && (
                 <span className="min-w-[16px] h-4 px-1 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-semibold leading-none">
                   {(pendingIterations + pendingSubmits) > 99 ? "99+" : pendingIterations + pendingSubmits}
@@ -130,23 +132,23 @@ export default function GraphPage() {
           {currentUser && (
             <button
               onClick={() => router.push("/profile")}
-              className="flex items-center gap-2 text-xs text-gray-600 hover:text-gray-900"
-              title="进入个人主页"
+              className="flex items-center gap-2 text-xs text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
+              title={t("graph.profileTitle")}
             >
               <Avatar user={currentUser} size={26} />
               <span className="hidden md:flex items-center gap-1.5">
                 {currentUser.nickname || currentUser.email}
                 {currentUser.role === "admin" && (
-                  <span className="px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded text-[10px] font-medium">管理员</span>
+                  <span className="px-1.5 py-0.5 bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300 rounded text-[10px] font-medium">{t("shell.admin")}</span>
                 )}
               </span>
             </button>
           )}
           <button
             onClick={() => { localStorage.removeItem("token"); setCurrentUser(null); router.push("/"); }}
-            className="text-xs text-gray-400 hover:text-gray-600"
+            className="text-xs text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
           >
-            退出
+            {t("graph.logout")}
           </button>
         </div>
       </div>
