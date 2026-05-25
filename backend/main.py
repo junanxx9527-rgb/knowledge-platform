@@ -21,6 +21,10 @@ def _run_migrations():
             "ALTER TABLE module_edges ADD COLUMN owner_user_id TEXT",
             "ALTER TABLE users ADD COLUMN nickname TEXT",
             "ALTER TABLE users ADD COLUMN avatar_url TEXT",
+            "ALTER TABLE iteration_requests ADD COLUMN ai_score REAL",
+            "ALTER TABLE iteration_requests ADD COLUMN ai_review TEXT",
+            "ALTER TABLE submit_requests ADD COLUMN ai_score REAL",
+            "ALTER TABLE submit_requests ADD COLUMN ai_review TEXT",
             # submit_requests 表由 create_all 建好；这里留作后续给新表加列时用
         ]:
             try:

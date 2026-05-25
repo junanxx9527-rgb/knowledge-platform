@@ -9,7 +9,7 @@
      - approve → 模块 owner_user_id=None，退押金 + 按 reward_publish 发奖
      - reject  → 由 admin 选退还 / 没收押金
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from sqlalchemy.orm import Session
 from datetime import datetime
 from .. import models, schemas
@@ -22,6 +22,7 @@ from .admin import (
     require_admin, _get_setting, _to_float,
     KEY_PUBLISH_REWARD, KEY_ITERATE_DEPOSIT,
 )
+from ..services.ai_review import score_content, coerce_score
 
 router = APIRouter(tags=["submits"])
 
@@ -47,6 +48,8 @@ def _serialize(
         deposit_refunded=req.deposit_refunded or False,
         created_at=req.created_at,
         reviewed_at=req.reviewed_at,
+        ai_score=req.ai_score,
+        ai_review=req.ai_review,
     )
 
 
@@ -55,6 +58,7 @@ def _serialize(
 @router.post("/modules/{module_id}/submit", response_model=schemas.SubmitOut)
 def submit_module(
     module_id: str,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -101,6 +105,9 @@ def submit_module(
         )
     db.commit()
     db.refresh(req)
+    # 评审改为「管理员手动触发」（模块管理页的 AI 评审按钮），这里不自动打分，保持可控、省 token。
+    # 若将来想恢复「提交即自动评分」，取消下一行注释即可。
+    # background_tasks.add_task(_score_submit_bg, req.id)
     return _serialize(req, module.title, current_user)
 
 
@@ -396,3 +403,59 @@ def admin_batch_delete(
         db.delete(r)
     db.commit()
     return {"deleted": len(reqs)}
+
+
+# ---- AI 辅助评分 ----
+
+def _score_submit_bg(request_id: str):
+    """后台给发布申请打分并写回 ai_score / ai_review。失败静默，绝不影响用户提交。"""
+    from ..database import SessionLocal
+    db = SessionLocal()
+    try:
+        req = db.query(models.SubmitRequest).filter(
+            models.SubmitRequest.id == request_id
+        ).first()
+        if not req or req.status != "pending":
+            return
+        module = db.query(models.Module).filter(models.Module.id == req.module_id).first()
+        if not module:
+            return
+        result = score_content(db, content=req.content_snapshot, intro=None, module_type=module.module_type)
+        if result is None:
+            return  # AI 未配置
+        req.ai_score = coerce_score(result)
+        req.ai_review = result
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+
+
+@router.post("/submit-requests/{request_id}/rescore", response_model=schemas.SubmitOut)
+def rescore_submit(
+    request_id: str,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员在审核界面手动触发（或重新）AI 评分，同步返回结果。"""
+    req = db.query(models.SubmitRequest).filter(
+        models.SubmitRequest.id == request_id
+    ).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="申请不存在")
+    module = db.query(models.Module).filter(models.Module.id == req.module_id).first()
+    if not module:
+        raise HTTPException(status_code=404, detail="对应模块已不存在")
+    try:
+        result = score_content(db, content=req.content_snapshot, intro=None, module_type=module.module_type)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"AI 评分失败：{e}")
+    if result is None:
+        raise HTTPException(status_code=400, detail="AI 接入未配置，请先在后台填写 base_url / api_key / model")
+    req.ai_score = coerce_score(result)
+    req.ai_review = result
+    db.commit()
+    db.refresh(req)
+    applicant = db.query(models.User).filter(models.User.id == req.user_id).first()
+    return _serialize(req, module.title, applicant)

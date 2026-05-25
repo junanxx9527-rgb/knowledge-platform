@@ -6,14 +6,21 @@ import { useGraphStore } from "@/lib/store";
 import { updateModule as apiUpdateModule, markModuleSeen } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
-const TYPE_COLOR: Record<string, string> = {
-  tool: "bg-blue-100 border-blue-400",
-  skill: "bg-amber-100 border-amber-400",
-  principle: "bg-purple-100 border-purple-400",
+// 类型 → 左侧色条 / 类型标签文字色。色值锁定（工具蓝/技能琥珀/原理紫），
+// 这里只是从「整块填充」改为「左色条 + 同色标签」的语义用法。
+const TYPE_BAR: Record<string, string> = {
+  tool: "border-l-node-tool",
+  skill: "border-l-node-skill",
+  principle: "border-l-node-principle",
 };
-
+const TYPE_TEXT: Record<string, string> = {
+  tool: "text-node-tool",
+  skill: "text-node-skill",
+  principle: "text-node-principle",
+};
 // 私有模块（用户自建）统一绿色，与公共模块明显区分
-const OWNED_COLOR = "bg-emerald-100 border-emerald-500";
+const OWNED_BAR = "border-l-emerald-500";
+const OWNED_TEXT = "text-emerald-600 dark:text-emerald-400";
 
 const TYPE_LABEL_KEY: Record<string, string> = {
   tool: "node.typeShort.tool",
@@ -21,18 +28,18 @@ const TYPE_LABEL_KEY: Record<string, string> = {
   principle: "node.typeShort.principle",
 };
 
-/** 付费模块的价格/锁定标记：locked=未解锁(琥珀锁)，否则免费查看权限(绿色价签)。 */
+/** 付费模块的价格/锁定标记：locked=未解锁(琥珀)，否则免费查看权限(绿色)。 */
 function PriceBadge({ price, locked }: { price?: number; locked?: boolean }) {
   if (!price || price <= 0) return null;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-medium border tnum ${
         locked
-          ? "bg-amber-100 text-amber-700 border-amber-300"
-          : "bg-emerald-100 text-emerald-700 border-emerald-300"
+          ? "text-amber-600 border-amber-500/50 dark:text-amber-400"
+          : "text-emerald-600 border-emerald-500/50 dark:text-emerald-400"
       }`}
     >
-      {locked ? `🔒 ¥${price}` : `¥${price}`}
+      ¥{price}
     </span>
   );
 }
@@ -56,9 +63,8 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
 
   const isRenaming = renamingId === id;
   // 私有模块（owner != null）一律绿色；公共模块按 type 用蓝/琥珀/紫
-  const colorClass = data.isOwned
-    ? OWNED_COLOR
-    : (TYPE_COLOR[data.module_type] ?? "bg-gray-100 border-gray-400");
+  const barClass = data.isOwned ? OWNED_BAR : (TYPE_BAR[data.module_type] ?? "border-l-rule");
+  const typeTextClass = data.isOwned ? OWNED_TEXT : (TYPE_TEXT[data.module_type] ?? "text-muted");
 
   const [renameVal, setRenameVal] = useState<string>(data.title);
   const renameRef = useRef<HTMLInputElement>(null);
@@ -100,7 +106,7 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   const dimmed = searchQuery.length > 0 && !matched;
 
   const highlightStyle: React.CSSProperties = matched
-    ? { boxShadow: "0 0 0 3px rgba(251,191,36,0.85), 0 0 16px rgba(251,191,36,0.35)" }
+    ? { boxShadow: "0 0 0 3px rgba(255,79,0,0.85), 0 0 16px rgba(255,79,0,0.35)" }
     : {};
   const opacityStyle: React.CSSProperties = dimmed ? { opacity: 0.25 } : {};
 
@@ -113,13 +119,30 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
     return (
       <span
         title={t("node.pendingTitle")}
-        className={`absolute z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full font-medium
-          bg-amber-100 text-amber-700 border border-amber-300 shadow-sm pointer-events-none ${
+        className={`absolute z-20 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full font-medium
+          bg-paper text-amber-600 dark:text-amber-400 border border-amber-500/60 pointer-events-none ${
             small ? "text-[9px] -top-2 -left-2" : "text-[10px] -top-2 -left-2"
           }`}
       >
-        ⏳ {t("node.pending")}
+        {t("node.pending")}
       </span>
+    );
+  }
+
+  // 类型标签 + 私有标识 + 价签的公共头部
+  function NodeHeader() {
+    return (
+      <div className="flex items-center justify-between gap-2 mb-0.5">
+        <span className={`text-xs flex items-center gap-1 ${typeTextClass}`}>
+          {data.isOwned && (
+            <span className="text-[9px] font-medium text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 rounded-full px-1.5 leading-tight">
+              {t("toolbar.private")}
+            </span>
+          )}
+          {TYPE_LABEL_KEY[data.module_type] ? t(TYPE_LABEL_KEY[data.module_type]) : data.module_type}
+        </span>
+        <PriceBadge price={data.price} locked={data.locked} />
+      </div>
     );
   }
 
@@ -127,36 +150,26 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   if (data.isParent) {
     return (
       <div
-        className={`absolute inset-0 rounded-xl border-2 ${colorClass}${pulseClass}`}
+        className={`absolute inset-0 rounded-xl border border-rule border-l-4 ${barClass} cursor-pointer${pulseClass}`}
         style={{
-          backgroundColor: "rgba(255,255,255,0.55)",
+          backgroundColor: "color-mix(in srgb, var(--paper) 55%, transparent)",
           ...highlightStyle,
           ...opacityStyle,
         }}
+        onDoubleClick={handleDoubleClick}
       >
         <PendingBadge />
-        {/* Title badge pinned to top-left */}
+        {/* Title badge pinned to top-left（双击由外层容器统一处理，避免重复触发） */}
         <div
-          className={`absolute top-3 left-3 px-3 py-2 rounded-lg border-2 ${colorClass} bg-white shadow-sm cursor-pointer select-none z-10`}
-          onDoubleClick={handleDoubleClick}
+          className={`absolute top-3 left-3 rounded-lg px-3 py-2 border border-rule border-l-4 ${barClass} bg-paper shadow-soft cursor-pointer select-none z-10`}
         >
           {data.isNew && (
             <span
-              className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"
+              className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-paper"
               title={t("node.newTitle")}
             />
           )}
-          <div className="flex items-center justify-between gap-2 mb-0.5">
-            <span className="text-xs text-gray-500 flex items-center gap-1">
-              {data.isOwned && (
-                <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 leading-tight">
-                  {t("toolbar.private")}
-                </span>
-              )}
-              {TYPE_LABEL_KEY[data.module_type] ? t(TYPE_LABEL_KEY[data.module_type]) : data.module_type}
-            </span>
-            <PriceBadge price={data.price} locked={data.locked} />
-          </div>
+          <NodeHeader />
           {isRenaming ? (
             <input
               ref={renameRef}
@@ -165,17 +178,18 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
               onBlur={commitRename}
               onKeyDown={onRenameKeyDown}
               onClick={(e) => e.stopPropagation()}
-              className="font-semibold text-sm text-gray-800 bg-transparent outline-none border-b border-blue-400 min-w-[100px] w-auto"
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="font-semibold text-sm text-ink bg-transparent outline-none border-b border-accent min-w-[100px] w-auto"
             />
           ) : (
-            <div className="font-semibold text-sm text-gray-800 min-w-[80px]">
+            <div className="font-semibold text-sm text-ink min-w-[80px]">
               {data.title}
             </div>
           )}
         </div>
 
-        <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
-        <Handle type="source" position={Position.Right} className="w-3 h-3 bg-gray-400" />
+        <Handle type="target" position={Position.Left} className="w-3 h-3 bg-muted" />
+        <Handle type="source" position={Position.Right} className="w-3 h-3 bg-muted" />
       </div>
     );
   }
@@ -183,30 +197,20 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   // ── Leaf node ────────────────────────────────────────────────────────
   return (
     <div
-      className={`relative px-4 py-3 rounded-lg border-2 shadow-sm min-w-[140px] cursor-pointer select-none ${colorClass}${pulseClass}`}
+      className={`relative rounded-lg px-4 py-3 border border-rule border-l-4 ${barClass} bg-paper shadow-soft min-w-[140px] cursor-pointer select-none${pulseClass}`}
       style={{ ...highlightStyle, ...opacityStyle }}
       onDoubleClick={handleDoubleClick}
     >
       <PendingBadge />
       {data.isNew && (
         <span
-          className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white z-10"
+          className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-paper z-10"
           title={t("node.newTitle")}
         />
       )}
-      <Handle type="target" position={Position.Left} className="w-3 h-3 bg-gray-400" />
+      <Handle type="target" position={Position.Left} className="w-3 h-3 bg-muted" />
 
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-xs text-gray-500 flex items-center gap-1">
-          {data.isOwned && (
-            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 leading-tight">
-              {t("toolbar.private")}
-            </span>
-          )}
-          {TYPE_LABEL_KEY[data.module_type] ? t(TYPE_LABEL_KEY[data.module_type]) : data.module_type}
-        </span>
-        <PriceBadge price={data.price} locked={data.locked} />
-      </div>
+      <NodeHeader />
 
       {isRenaming ? (
         <input
@@ -216,13 +220,14 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
           onBlur={commitRename}
           onKeyDown={onRenameKeyDown}
           onClick={(e) => e.stopPropagation()}
-          className="font-medium text-sm text-gray-800 bg-transparent outline-none border-b border-blue-400 w-full"
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="font-medium text-sm text-ink bg-transparent outline-none border-b border-accent w-full"
         />
       ) : (
-        <div className="font-medium text-sm text-gray-800 leading-tight">{data.title}</div>
+        <div className="font-medium text-sm text-ink leading-tight">{data.title}</div>
       )}
 
-      <Handle type="source" position={Position.Right} className="w-3 h-3 bg-gray-400" />
+      <Handle type="source" position={Position.Right} className="w-3 h-3 bg-muted" />
     </div>
   );
 });

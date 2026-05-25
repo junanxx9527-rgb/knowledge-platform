@@ -43,28 +43,28 @@ export default function RewardManagement() {
   }
 
   if (loading) {
-    return <div className="text-gray-400 dark:text-gray-500 text-sm px-6 py-8">{t("common.loading")}</div>;
+    return <div className="text-muted text-sm px-6 py-8">{t("common.loading")}</div>;
   }
 
   const inputCls =
-    "w-28 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 rounded-lg px-3 py-1.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-300";
+    "w-28 border border-rule bg-paper text-ink rounded-lg px-3 py-1.5 text-sm text-right tnum focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft";
 
   return (
     <div className="max-w-2xl mx-auto px-6 py-8">
-      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("admin.nav.rewards")}</h2>
-      <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+      <h2 className="text-lg font-semibold text-ink mb-1">{t("admin.nav.rewards")}</h2>
+      <p className="text-sm text-muted mb-6">
         {t("admin.rewards.desc")}
       </p>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-700">
+      <div className="bg-paper rounded-xl border border-rule shadow-soft divide-y divide-rule">
         {/* 发布奖励 */}
         <div className="flex items-center justify-between px-5 py-4">
           <div>
-            <div className="font-medium text-gray-800 dark:text-gray-100 text-sm">{t("admin.rewards.publish")}</div>
-            <div className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{t("admin.rewards.publishHint")}</div>
+            <div className="font-medium text-ink text-sm">{t("admin.rewards.publish")}</div>
+            <div className="text-xs text-muted mt-0.5">{t("admin.rewards.publishHint")}</div>
           </div>
           <div className="flex items-center gap-1">
-            <span className="text-sm text-gray-400 dark:text-gray-500">¥</span>
+            <span className="text-sm text-muted">¥</span>
             <input
               type="number"
               min={0}
@@ -79,11 +79,11 @@ export default function RewardManagement() {
         {/* 迭代奖励 */}
         <div className="flex items-center justify-between px-5 py-4">
           <div>
-            <div className="font-medium text-gray-800 dark:text-gray-100 text-sm">{t("admin.rewards.iterate")}</div>
-            <div className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{t("admin.rewards.iterateHint")}</div>
+            <div className="font-medium text-ink text-sm">{t("admin.rewards.iterate")}</div>
+            <div className="text-xs text-muted mt-0.5">{t("admin.rewards.iterateHint")}</div>
           </div>
           <div className="flex items-center gap-1">
-            <span className="text-sm text-gray-400 dark:text-gray-500">¥</span>
+            <span className="text-sm text-muted">¥</span>
             <input
               type="number"
               min={0}
@@ -98,13 +98,13 @@ export default function RewardManagement() {
         {/* 迭代押金 / 保证金 */}
         <div className="flex items-center justify-between px-5 py-4">
           <div>
-            <div className="font-medium text-gray-800 dark:text-gray-100 text-sm">{t("admin.rewards.deposit")}</div>
-            <div className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
+            <div className="font-medium text-ink text-sm">{t("admin.rewards.deposit")}</div>
+            <div className="text-xs text-muted mt-0.5">
               {t("admin.rewards.depositHint")}
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <span className="text-sm text-gray-400 dark:text-gray-500">¥</span>
+            <span className="text-sm text-muted">¥</span>
             <input
               type="number"
               min={0}
@@ -121,14 +121,14 @@ export default function RewardManagement() {
         <button
           onClick={save}
           disabled={saving}
-          className="bg-blue-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+          className="bg-accent text-accent-fg rounded-lg px-5 py-2 text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {saving ? t("common.saving") : t("admin.rewards.saveConfig")}
         </button>
-        {savedAt && <span className="text-xs text-gray-400 dark:text-gray-500">{t("mod.savedAt", { time: savedAt })}</span>}
+        {savedAt && <span className="text-xs text-muted tnum">{t("mod.savedAt", { time: savedAt })}</span>}
       </div>
 
-      <p className="text-xs text-gray-400 dark:text-gray-500 mt-6 leading-relaxed">
+      <p className="text-xs text-muted mt-6 leading-relaxed">
         {t("admin.rewards.note")}
       </p>
     </div>

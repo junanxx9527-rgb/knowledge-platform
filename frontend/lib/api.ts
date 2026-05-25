@@ -231,6 +231,18 @@ export interface WalletTransaction {
 export const listWalletTransactions = () =>
   api.get<WalletTransaction[]>("/wallet/transactions");
 
+// ---- AI 评审结果 ----
+export interface AIReviewDimension {
+  score: number;
+  reason: string;
+}
+export interface AIReview {
+  score?: number;
+  dimensions?: Record<string, AIReviewDimension>;
+  summary?: string;
+  suggestion?: "approve" | "review" | "reject" | string;
+}
+
 // ---- Iterations（模块迭代申请）----
 export interface IterationRequest {
   id: string;
@@ -247,6 +259,8 @@ export interface IterationRequest {
   deposit_refunded: boolean;
   created_at: string;
   reviewed_at: string | null;
+  ai_score: number | null;       // AI 评审总分 0-100；未评为 null
+  ai_review: AIReview | null;     // AI 评审详情
 }
 
 export const submitIteration = (data: {
@@ -313,6 +327,8 @@ export interface SubmitRequest {
   deposit_refunded: boolean;
   created_at: string;
   reviewed_at: string | null;
+  ai_score: number | null;       // AI 评审总分 0-100；未评为 null
+  ai_review: AIReview | null;     // AI 评审详情
 }
 
 export interface SubmitReviewView {
@@ -355,3 +371,35 @@ export const adminDeleteSubmit = (id: string) =>
 
 export const batchDeleteSubmits = (ids: string[]) =>
   api.post<{ deleted: number }>("/submit-requests/batch-delete", { ids });
+
+// ---- AI 评审接入（admin）----
+export interface AIConfig {
+  base_url: string;
+  model: string;
+  has_key: boolean;            // 是否已存有 api_key
+  key_masked: string | null;   // 脱敏串，如 sk-a****wx12
+}
+
+export const getAIConfig = () => api.get<AIConfig>("/admin/ai-config");
+
+export const updateAIConfig = (data: {
+  base_url: string;
+  model: string;
+  api_key?: string | null;     // 留空或仍为掩码串则不覆盖已存 key
+}) => api.put<AIConfig>("/admin/ai-config", data);
+
+export const testAIConfig = () =>
+  api.post<{ ok: boolean; sample: string }>("/admin/ai-config/test");
+
+export const getReviewRubric = () =>
+  api.get<{ rubric: string }>("/admin/review-rubric");
+
+export const updateReviewRubric = (rubric: string) =>
+  api.put<{ rubric: string }>("/admin/review-rubric", { rubric });
+
+/** 管理员手动触发（或重新）AI 评分，同步返回带新评分的申请。 */
+export const rescoreIteration = (id: string) =>
+  api.post<IterationRequest>(`/iterations/${id}/rescore`);
+
+export const rescoreSubmit = (id: string) =>
+  api.post<SubmitRequest>(`/submit-requests/${id}/rescore`);

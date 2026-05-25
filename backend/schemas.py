@@ -197,6 +197,28 @@ class RewardConfig(BaseModel):
     iterate_deposit: float = Field(default=0.0, ge=0, description="发起一次迭代申请需冻结的押金/保证金")
 
 
+# ---- AI 评审接入 ----
+
+class AIConfigOut(BaseModel):
+    """后台读取 AI 接入配置：不回传完整 key，仅给脱敏串供展示。"""
+    base_url: str = ""
+    model: str = ""
+    has_key: bool = False                 # 是否已存有 api_key
+    key_masked: str | None = None         # 形如 sk-a****wx12；未设置则 None
+
+
+class AIConfigUpdate(BaseModel):
+    """保存 AI 接入配置。api_key 留空或仍为掩码串时，不覆盖已存的 key。"""
+    base_url: str = ""
+    model: str = ""
+    api_key: str | None = None
+
+
+class ReviewRubricConfig(BaseModel):
+    """评审标准（喂给模型的打分 prompt 模板，含 {module_type}/{intro}/{content} 占位符）。"""
+    rubric: str
+
+
 # ---- Iteration ----
 
 class IterationCreate(BaseModel):
@@ -228,6 +250,8 @@ class IterationOut(BaseModel):
     deposit_refunded: bool
     created_at: datetime
     reviewed_at: datetime | None
+    ai_score: float | None = None         # AI 评审总分 0-100；未评为 None
+    ai_review: Any | None = None          # AI 评审详情：维度分/理由/总评/建议
 
 
 class IterationConfig(BaseModel):
@@ -290,6 +314,8 @@ class SubmitOut(BaseModel):
     deposit_refunded: bool
     created_at: datetime
     reviewed_at: datetime | None
+    ai_score: float | None = None         # AI 评审总分 0-100；未评为 None
+    ai_review: Any | None = None          # AI 评审详情：维度分/理由/总评/建议
 
 
 class SubmitConfig(BaseModel):

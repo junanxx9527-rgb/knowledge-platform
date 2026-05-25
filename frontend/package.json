@@ -16,6 +16,7 @@
     "@tiptap/starter-kit": "^3.23.4",
     "axios": "^1.16.1",
     "lowlight": "^3.3.0",
+    "marked": "^18.0.4",
     "next": "16.2.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",

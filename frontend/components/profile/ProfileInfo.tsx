@@ -59,7 +59,7 @@ export default function ProfileInfo() {
 
   return (
     <div className="p-8 max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-6">{t("section.info")}</h2>
+      <h2 className="text-lg font-semibold text-ink mb-6">{t("section.info")}</h2>
 
       {/* 头像 */}
       <div className="flex items-center gap-5 mb-8">
@@ -68,11 +68,11 @@ export default function ProfileInfo() {
           <button
             disabled={busy}
             onClick={() => fileRef.current?.click()}
-            className="text-sm font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 disabled:opacity-50 text-left"
+            className="text-sm font-medium text-accent hover:opacity-80 disabled:opacity-50 text-left"
           >
             {currentUser.avatar_url ? t("pinfo.changeAvatar") : t("pinfo.uploadAvatar")}
           </button>
-          <span className="text-xs text-gray-400 dark:text-gray-500">{t("pinfo.avatarHint")}</span>
+          <span className="text-xs text-muted">{t("pinfo.avatarHint")}</span>
           <input
             ref={fileRef}
             type="file"
@@ -92,12 +92,12 @@ export default function ProfileInfo() {
               onChange={(e) => setNickname(e.target.value)}
               maxLength={32}
               placeholder={t("pinfo.nicknamePlaceholder")}
-              className="flex-1 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              className="flex-1 border border-rule bg-paper text-ink placeholder-muted rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
             />
             <button
               disabled={busy || nickname.trim() === (currentUser.nickname || "")}
               onClick={handleSaveNickname}
-              className="px-4 py-2 bg-blue-500 text-white rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+              className="px-5 py-2 bg-accent text-accent-fg rounded-lg text-sm font-medium hover:opacity-90 disabled:opacity-50"
             >
               {t("common.save")}
             </button>
@@ -108,22 +108,22 @@ export default function ProfileInfo() {
           <input
             value={currentUser.email}
             readOnly
-            className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800"
+            className="w-full border border-rule rounded-lg px-3 py-2 text-sm text-muted bg-paper-2"
           />
         </Field>
 
         <Field label={t("pinfo.role")}>
-          <span className="inline-block px-2 py-1 bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 rounded text-xs">{role}</span>
+          <span className="inline-block px-2.5 py-1 border border-rule text-muted rounded-full text-xs">{role}</span>
         </Field>
 
         <Field label={t("pinfo.joined")}>
-          <span className="text-sm text-gray-500 dark:text-gray-400">{joined}</span>
+          <span className="text-sm text-muted tnum">{joined}</span>
         </Field>
       </div>
 
       {msg && (
         <div
-          className={`mt-5 text-xs ${msg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-red-500 dark:text-red-400"}`}
+          className={`mt-5 text-xs ${msg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
         >
           {msg.text}
         </div>
@@ -135,7 +135,7 @@ export default function ProfileInfo() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1.5">{label}</label>
+      <label className="block text-xs text-muted mb-1.5">{label}</label>
       {children}
     </div>
   );

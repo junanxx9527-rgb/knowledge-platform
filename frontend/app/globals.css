@@ -4,11 +4,11 @@
    「跟随系统」由 JS 解析后写入 .dark，所以这里统一走 class 模式即可。 */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ── Swiss 设计令牌 ────────────────────────────────────────────────────
-   国际主义风格：单一无衬线字族 · 发丝线取代投影 · 单一强调色（国际橙）·
-   方角 · 左对齐网格 · 数字作为构图元素（folio 编号）。
-   语义色变量随 .dark 翻转；强调色 accent 在明暗两态保持一致（构图锚点）。
-   节点三色（工具蓝 / 技能琥珀 / 原理紫）是图谱里的「数据语义色」，单列保留。 */
+/* ── 设计令牌：暖白 + 国际橙，轻盈现代 ──────────────────────────────────
+   方向：暖白页底 + 干净白卡 · 柔和圆角 · 极淡投影做悬浮层次 · 单一强调色（国际橙）。
+   paper = 卡片/面板表面（亮）；paper-2 = 页底/凹陷层（暗一档）。语义色随 .dark 翻转。
+   accent 明暗两态一致；accent-soft 是橙色浅底（选中/悬浮/聚焦环）。
+   节点三色（工具蓝 / 技能琥珀 / 原理紫）是图谱「数据语义色」，单列保留、勿改色值。 */
 @theme inline {
   --color-paper: var(--paper);
   --color-paper-2: var(--paper-2);
@@ -19,6 +19,7 @@
 
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
 
   /* 图谱节点数据语义色（已验收锁定，勿改色值） */
   --color-node-tool: #3b82f6;
@@ -30,24 +31,26 @@
 }
 
 :root {
-  --paper: #ffffff;
-  --paper-2: #f4f4f5;
-  --ink: #111111;
-  --muted: #6b6b6b;
-  --rule: rgba(0, 0, 0, 0.14);
-  --rule-strong: rgba(0, 0, 0, 0.82);
+  --paper: #ffffff;        /* 白卡 */
+  --paper-2: #faf7f3;      /* 暖白页底 */
+  --ink: #1b1b1a;
+  --muted: #6f6b66;
+  --rule: rgba(28, 25, 23, 0.10);
+  --rule-strong: rgba(28, 25, 23, 0.82);
   /* 强调色（国际橙），明暗两态一致 */
   --accent: #ff4f00;
   --accent-fg: #ffffff;
+  --accent-soft: rgba(255, 79, 0, 0.10);
 }
 
 .dark {
-  --paper: #0a0a0a;
-  --paper-2: #161616;
-  --ink: #f2f2f2;
-  --muted: #969696;
-  --rule: rgba(255, 255, 255, 0.16);
+  --paper: #1a1817;        /* 暖调深卡 */
+  --paper-2: #0e0d0c;      /* 更深的页底 */
+  --ink: #f2f0ed;
+  --muted: #9a948d;
+  --rule: rgba(255, 255, 255, 0.12);
   --rule-strong: rgba(255, 255, 255, 0.82);
+  --accent-soft: rgba(255, 79, 0, 0.16);
 }
 
 html {
@@ -62,10 +65,30 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Swiss 工具类：制表数字（folio 编号、计数、价格对齐用） */
+/* 制表数字：计数、价格、时间对齐用 */
 .tnum {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+}
+
+/* 柔和卡片投影：做悬浮层次，轻盈现代的核心质感。
+   明亮态用极淡的暖灰投影；深色态投影几乎不可见，改用更深的黑使卡片浮起。 */
+.shadow-soft {
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 8px 24px -8px rgba(28, 25, 23, 0.10);
+}
+.dark .shadow-soft {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -10px rgba(0, 0, 0, 0.7);
+}
+/* 可点击卡片：悬浮时投影加深 + 轻微上浮，给"现代感"的反馈 */
+.card-hover {
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+.card-hover:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.06), 0 16px 32px -10px rgba(28, 25, 23, 0.16);
+}
+.dark .card-hover:hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 18px 36px -12px rgba(0, 0, 0, 0.8);
 }
 
 /* Chrome 自动填充：默认会强行加一层浅灰底，破坏透明下划线输入框。
@@ -82,10 +105,15 @@ input:-webkit-autofill:active {
   transition: background-color 9999s ease-in-out 0s;
 }
 
-/* ── Tiptap 编辑器样式（对齐 Swiss 令牌） ───────────────────────────── */
+/* ── Tiptap / Markdown 渲染样式（对齐白橙令牌，参照 Obsidian 的层级与质感）──
+   注意：Tailwind v4 的 preflight 会把 h1~h6、ul/ol 的默认样式清零，而本项目
+   未装 @tailwindcss/typography（prose 类是失效的）。所以这里显式给 .ProseMirror
+   内的 Markdown 元素定样式：标题分级 / 加粗 / 列表 / 引用 / 分隔线 / 行内+块级
+   代码 + 语法高亮，全部走设计令牌，明暗随 .dark 自动翻转。 */
 .ProseMirror {
   outline: none;
   min-height: 400px;
+  line-height: 1.75;
 }
 
 .ProseMirror p.is-editor-empty:first-child::before {
@@ -96,29 +124,119 @@ input:-webkit-autofill:active {
   height: 0;
 }
 
+/* 块级元素垂直节奏：相邻块之间留白，首尾贴边。具体元素的下方规则会覆盖。 */
+.ProseMirror > * { margin: 0.75em 0; }
+.ProseMirror > *:first-child { margin-top: 0; }
+.ProseMirror > *:last-child { margin-bottom: 0; }
+
+/* 标题：该大的大。逐级递减字号 + 字重，首个标题不顶边距。 */
+.ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  margin: 1.5em 0 0.6em;
+}
+.ProseMirror > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+.ProseMirror h1 { font-size: 1.9em; letter-spacing: -0.01em; }
+.ProseMirror h2 {
+  font-size: 1.5em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--rule);
+}
+.ProseMirror h3 { font-size: 1.25em; }
+.ProseMirror h4 { font-size: 1.08em; }
+.ProseMirror h5 { font-size: 0.95em; color: var(--muted); }
+.ProseMirror h6 {
+  font-size: 0.88em;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* 行内强调：该粗的粗 */
+.ProseMirror strong { font-weight: 700; color: var(--ink); }
+.ProseMirror em { font-style: italic; }
+.ProseMirror s, .ProseMirror del { text-decoration: line-through; color: var(--muted); }
+.ProseMirror a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ProseMirror a:hover { opacity: 0.8; }
+
+/* 列表：preflight 把标记清掉了，这里补回圆点/序号 */
+.ProseMirror ul, .ProseMirror ol { padding-left: 1.5em; margin: 0.5em 0; }
+.ProseMirror ul { list-style: disc; }
+.ProseMirror ol { list-style: decimal; }
+.ProseMirror li { margin: 0.25em 0; }
+.ProseMirror li > p { margin: 0; }
+.ProseMirror li::marker { color: var(--muted); }
+.ProseMirror :is(ul, ol) :is(ul, ol) { margin: 0.25em 0; }
+
+/* 引用：左侧橙色细条，参照 Obsidian 的 callout 质感 */
+.ProseMirror blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 0.15em 0 0.15em 1em;
+  margin: 0.8em 0;
+  color: var(--muted);
+}
+.ProseMirror blockquote p { margin: 0.3em 0; }
+
+/* 分隔线 */
+.ProseMirror hr { border: none; border-top: 1px solid var(--rule); margin: 1.5em 0; }
+
+/* 图片 */
+.ProseMirror img { max-width: 100%; height: auto; border-radius: 8px; }
+
+/* 行内代码：小药丸（药丸底 + 边框做区分，文字保持高可读的 ink） */
 .ProseMirror code {
   font-family: var(--font-mono);
   background: var(--paper-2);
-  padding: 0.1em 0.3em;
+  color: var(--ink);
+  padding: 0.12em 0.4em;
   border: 1px solid var(--rule);
-  font-size: 0.9em;
+  border-radius: 5px;
+  font-size: 0.88em;
 }
 
+/* 代码块：固定深底 + 语法高亮（该亮的亮，明暗两态一致） */
 .ProseMirror pre {
   font-family: var(--font-mono);
-  background: #0a0a0a;
-  color: #f2f2f2;
-  padding: 1em;
+  background: #0d1117;
+  color: #e6edf3;
+  padding: 1em 1.1em;
   border: 1px solid var(--rule);
+  border-radius: 10px;
   overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.875em;
 }
-
 .ProseMirror pre code {
   background: none;
   border: none;
   color: inherit;
   padding: 0;
+  font-size: 1em;
 }
+
+/* highlight.js 语法着色（GitHub-Dark 风，适配深底代码块）。
+   lowlight 只产出 .hljs-* 类，必须配套主题色才会「亮」起来。 */
+.ProseMirror .hljs-comment, .ProseMirror .hljs-quote { color: #8b949e; font-style: italic; }
+.ProseMirror .hljs-keyword, .ProseMirror .hljs-selector-tag, .ProseMirror .hljs-literal,
+.ProseMirror .hljs-doctag, .ProseMirror .hljs-meta .hljs-keyword { color: #ff7b72; }
+.ProseMirror .hljs-string, .ProseMirror .hljs-meta-string, .ProseMirror .hljs-regexp,
+.ProseMirror .hljs-addition { color: #a5d6ff; }
+.ProseMirror .hljs-number, .ProseMirror .hljs-symbol, .ProseMirror .hljs-bullet { color: #79c0ff; }
+.ProseMirror .hljs-title, .ProseMirror .hljs-title.function_, .ProseMirror .hljs-section { color: #d2a8ff; }
+.ProseMirror .hljs-name, .ProseMirror .hljs-selector-id, .ProseMirror .hljs-selector-class,
+.ProseMirror .hljs-tag { color: #7ee787; }
+.ProseMirror .hljs-built_in, .ProseMirror .hljs-type, .ProseMirror .hljs-class .hljs-title { color: #ffa657; }
+.ProseMirror .hljs-attr, .ProseMirror .hljs-attribute, .ProseMirror .hljs-variable,
+.ProseMirror .hljs-template-variable { color: #79c0ff; }
+.ProseMirror .hljs-deletion { color: #ffa198; }
+.ProseMirror .hljs-meta { color: #8b949e; }
+.ProseMirror .hljs-emphasis { font-style: italic; }
+.ProseMirror .hljs-strong { font-weight: 700; }
 
 /* React Flow handle：视觉保持小圆点，命中区域用透明伪元素扩到 ~36px，
    连线时不必精确点到圆点上。注意：不能改 .react-flow__handle 的 position

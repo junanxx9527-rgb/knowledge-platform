@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   listIterations, reviewIteration, deleteIteration, batchDeleteIterations,
-  IterationRequest,
+  rescoreIteration, IterationRequest,
 } from "@/lib/api";
 import { useGraphStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
+import AIReviewCard from "@/components/admin/AIReviewCard";
 
 const ModuleEditor = dynamic(() => import("@/components/editor/ModuleEditor"), { ssr: false });
 
@@ -17,11 +18,18 @@ type TFn = (key: string, vars?: Record<string, string | number>) => string;
 const STATUS: Record<string, { labelKey: string; cls: string }> = {
   pending:  { labelKey: "app.status.pending",  cls: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
   approved: { labelKey: "app.status.approved", cls: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300" },
-  rejected: { labelKey: "app.status.rejected", cls: "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300" },
+  rejected: { labelKey: "app.status.rejected", cls: "bg-paper-2 text-muted border border-rule" },
 };
 
 function fmt(t: string | null): string {
   return t ? new Date(t).toLocaleString() : "—";
+}
+
+/** AI 分数的语义色：高分绿 / 中分琥珀 / 低分红。 */
+function aiScoreCls(s: number): string {
+  if (s >= 75) return "text-green-600 dark:text-green-400";
+  if (s >= 50) return "text-amber-600 dark:text-amber-400";
+  return "text-red-600 dark:text-red-400";
 }
 
 /** 一条申请的押金状态文案。 */
@@ -72,27 +80,25 @@ function RowMenu({
   return (
     <div
       ref={ref}
-      className="fixed z-[1200] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1 min-w-[168px] select-none"
+      className="fixed z-[1200] bg-paper border border-rule rounded-xl shadow-soft py-1 min-w-[168px] select-none"
       style={{ left: pos.x, top: pos.y }}
     >
       <button
         onClick={onReview}
-        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-2.5"
+        className="w-full text-left px-4 py-2 text-sm text-ink hover:bg-paper-2 flex items-center"
       >
-        <span className="text-base">{pending ? "📝" : "👁"}</span>
         {pending ? t("iter.menu.review") : t("sub.menu.view")}
       </button>
-      <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
+      <div className="border-t border-rule my-1" />
       <button
         onClick={pending ? undefined : onDelete}
         disabled={pending}
-        className="w-full text-left px-4 py-2 text-sm text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+        className="w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
-        <span className="text-base">🗑</span>
         {t("sub.menu.delete")}
       </button>
       {pending && (
-        <div className="px-4 pb-1.5 -mt-0.5 text-[11px] text-gray-400 dark:text-gray-500 leading-snug">
+        <div className="px-4 pb-1.5 -mt-0.5 text-[11px] text-muted leading-snug">
           {t("sub.menu.pendingHint")}
         </div>
       )}
@@ -107,6 +113,7 @@ export default function IterationManagement() {
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<IterationRequest | null>(null); // 当前查看/审核的申请
   const [busy, setBusy] = useState(false);
+  const [scoring, setScoring] = useState<{ done: number; total: number } | null>(null);
 
   // 驳回子表单状态
   const [rejecting, setRejecting] = useState(false);
@@ -186,6 +193,14 @@ export default function IterationManagement() {
     });
   }
 
+  /** 手动触发 / 重新 AI 评分：更新弹窗与列表里的该条记录。抛错交给卡片显示。 */
+  async function doRescore() {
+    if (!active) return;
+    const r = await rescoreIteration(active.id);
+    setActive(r.data);
+    setItems((prev) => prev.map((it) => (it.id === r.data.id ? r.data : it)));
+  }
+
   async function approve() {
     if (!active) return;
     setBusy(true);
@@ -248,6 +263,32 @@ export default function IterationManagement() {
     }
   }
 
+  /** 手动批量 AI 评审：对所有「待审核且尚未评分」的迭代申请逐条打分。可控、可重复点。 */
+  async function scorePending() {
+    const targets = items.filter(
+      (i) => i.status === "pending" && !(typeof i.ai_score === "number" && Number.isFinite(i.ai_score)),
+    );
+    if (targets.length === 0) {
+      alert(t("airev.batch.none"));
+      return;
+    }
+    setScoring({ done: 0, total: targets.length });
+    let failed = 0;
+    let lastErr = "";
+    for (let i = 0; i < targets.length; i++) {
+      try {
+        const r = await rescoreIteration(targets[i].id);
+        setItems((prev) => prev.map((it) => (it.id === r.data.id ? r.data : it)));
+      } catch (e) {
+        failed++;
+        lastErr = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "";
+      }
+      setScoring({ done: i + 1, total: targets.length });
+    }
+    setScoring(null);
+    if (failed > 0) alert(t("airev.batch.failed", { n: failed }) + (lastErr ? `\n${lastErr}` : ""));
+  }
+
   // 可删除（非待审核）的记录，用于全选与批量删除
   const deletable = items.filter((i) => i.status !== "pending");
   const allSelected = deletable.length > 0 && deletable.every((i) => selected.has(i.id));
@@ -266,7 +307,7 @@ export default function IterationManagement() {
   }
 
   if (loading) {
-    return <div className="text-gray-400 dark:text-gray-500 text-sm px-6 py-8">{t("common.loading")}</div>;
+    return <div className="text-muted text-sm px-6 py-8">{t("common.loading")}</div>;
   }
 
   const pendingCount = items.filter((i) => i.status === "pending").length;
@@ -274,17 +315,30 @@ export default function IterationManagement() {
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
-      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("admin.nav.iterations")}</h2>
-      <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+      <div className="flex items-start justify-between gap-3 mb-1">
+        <h2 className="text-lg font-semibold text-ink">{t("admin.nav.iterations")}</h2>
+        <button
+          onClick={scorePending}
+          disabled={scoring !== null}
+          title={t("airev.batch.hint")}
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-accent text-accent-fg px-4 py-1.5 text-sm font-medium shadow-soft hover:opacity-90 disabled:opacity-50"
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+            <path d="M12 2l1.6 4.6L18 8.2l-4.4 1.6L12 14.4l-1.6-4.6L6 8.2l4.4-1.6L12 2zm6 9l.9 2.5L21.4 14.4l-2.5.9L18 17.8l-.9-2.5-2.5-.9 2.5-.9L18 11z" />
+          </svg>
+          {scoring ? t("airev.batch.scoring", { done: scoring.done, total: scoring.total }) : t("airev.batch.btn")}
+        </button>
+      </div>
+      <p className="text-sm text-muted mb-6">
         {t("iter.adminDesc1", { total: items.length, pending: pendingCount })}
-        {newCount > 0 && <span className="text-red-500 dark:text-red-400 font-medium">{t("sub.descNew", { n: newCount })}</span>}
+        {newCount > 0 && <span className="text-red-600 dark:text-red-400 font-medium">{t("sub.descNew", { n: newCount })}</span>}
         {t("iter.adminDesc2")}
       </p>
 
       {/* 批量删除工具栏：进入批量模式后常驻 */}
       {batchMode && (
-        <div className="flex items-center gap-3 mb-3 bg-blue-50 border border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/30 rounded-lg px-4 py-2.5">
-          <span className="text-sm text-blue-700 dark:text-blue-300">
+        <div className="flex items-center gap-3 mb-3 bg-accent-soft border border-rule rounded-lg px-4 py-2.5">
+          <span className="text-sm text-accent">
             {t("sub.batchMode", { n: selected.size })}
           </span>
           <button
@@ -296,7 +350,7 @@ export default function IterationManagement() {
           </button>
           <button
             onClick={exitBatch}
-            className="ml-auto text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            className="ml-auto text-xs text-muted hover:text-ink"
           >
             {t("sub.exitBatch")}
           </button>
@@ -304,14 +358,14 @@ export default function IterationManagement() {
       )}
 
       {items.length === 0 ? (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm px-6 py-12 text-center text-sm text-gray-400 dark:text-gray-500">
+        <div className="bg-paper rounded-xl border border-rule shadow-soft px-6 py-12 text-center text-sm text-muted">
           {t("iter.empty")}
         </div>
       ) : (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
+        <div className="bg-paper rounded-xl border border-rule overflow-hidden shadow-soft">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-gray-50 dark:bg-gray-900/40 border-b border-gray-200 dark:border-gray-700">
+              <tr className="bg-paper-2 border-b border-rule">
                 <th className="w-12 px-2 py-3 text-center">
                   {batchMode ? (
                     <input
@@ -320,26 +374,25 @@ export default function IterationManagement() {
                       onChange={toggleAll}
                       disabled={deletable.length === 0}
                       title={deletable.length === 0 ? t("sub.noDeletable") : t("sub.selectAll")}
-                      className="align-middle accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                      className="align-middle accent-accent cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                     />
                   ) : (
                     <div ref={headerMenuRef} className="relative inline-block">
                       <button
                         onClick={() => setHeaderMenu((o) => !o)}
                         title={t("sub.batchOps")}
-                        className={`w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 ${
-                          headerMenu ? "bg-gray-200 dark:bg-gray-700" : ""
+                        className={`w-6 h-6 flex items-center justify-center rounded-md text-muted hover:bg-paper-2 ${
+                          headerMenu ? "bg-paper-2" : ""
                         }`}
                       >
                         ⋯
                       </button>
                       {headerMenu && (
-                        <div className="absolute top-7 left-0 z-[60] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-1 min-w-[140px]">
+                        <div className="absolute top-7 left-0 z-[60] bg-paper border border-rule rounded-lg shadow-soft py-1 min-w-[140px]">
                           <button
                             onClick={() => { setBatchMode(true); setHeaderMenu(false); }}
-                            className="w-full text-left px-3 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-2"
+                            className="w-full text-left px-3 py-2 text-sm text-ink hover:bg-paper-2 flex items-center"
                           >
-                            <span className="text-base">🗑</span>
                             {t("sub.batchDelete")}
                           </button>
                         </div>
@@ -347,10 +400,11 @@ export default function IterationManagement() {
                     </div>
                   )}
                 </th>
-                <th className="text-left px-5 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.module")}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.applicant")}</th>
-                <th className="text-center px-4 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.status")}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">{t("sub.col.time")}</th>
+                <th className="text-left px-5 py-3 font-medium text-muted">{t("sub.col.module")}</th>
+                <th className="text-left px-4 py-3 font-medium text-muted">{t("sub.col.applicant")}</th>
+                <th className="text-center px-4 py-3 font-medium text-muted">{t("sub.col.status")}</th>
+                <th className="text-center px-4 py-3 font-medium text-muted">{t("sub.col.aiScore")}</th>
+                <th className="text-left px-4 py-3 font-medium text-muted">{t("sub.col.time")}</th>
               </tr>
             </thead>
             <tbody>
@@ -372,14 +426,14 @@ export default function IterationManagement() {
                       e.preventDefault();
                       setMenu({ x: e.clientX, y: e.clientY, it });
                     }}
-                    className={`border-b border-gray-100 dark:border-gray-700/60 last:border-0 transition-colors ${
+                    className={`border-b border-rule/60 last:border-0 transition-colors ${
                       batchMode && pending ? "cursor-default" : "cursor-pointer"
                     } ${
                       selected.has(it.id)
-                        ? "bg-blue-50 dark:bg-blue-500/15"
+                        ? "bg-accent-soft"
                         : isNew
                         ? "bg-red-50 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20"
-                        : "hover:bg-gray-50 dark:hover:bg-gray-700/30"
+                        : "hover:bg-paper-2"
                     }`}
                   >
                     <td
@@ -393,20 +447,27 @@ export default function IterationManagement() {
                           disabled={pending}
                           onChange={() => toggleOne(it.id)}
                           title={pending ? t("sub.pendingNoDelete") : ""}
-                          className="align-middle accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+                          className="align-middle accent-accent cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
                         />
                       )}
                     </td>
-                    <td className={`px-5 py-3 ${isNew ? "text-red-600 dark:text-red-400 font-medium" : "text-gray-800 dark:text-gray-100"}`}>
+                    <td className={`px-5 py-3 ${isNew ? "text-red-600 dark:text-red-400 font-medium" : "text-ink"}`}>
                       {it.module_title}
                     </td>
-                    <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{it.user_email}</td>
+                    <td className="px-4 py-3 text-muted">{it.user_email}</td>
                     <td className="px-4 py-3 text-center">
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${st.cls}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${st.cls}`}>
                         {t(st.labelKey)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{fmt(it.created_at)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {typeof it.ai_score === "number" && Number.isFinite(it.ai_score) ? (
+                        <span className={`tnum text-xs font-semibold ${aiScoreCls(it.ai_score)}`}>{Math.round(it.ai_score)}</span>
+                      ) : (
+                        <span className="text-xs text-muted">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-muted text-xs tnum">{fmt(it.created_at)}</td>
                   </tr>
                 );
               })}
@@ -416,7 +477,7 @@ export default function IterationManagement() {
       )}
 
       {items.length > 0 && (
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-2">
+        <p className="text-[11px] text-muted mt-2">
           {t("iter.tip")}
         </p>
       )}
@@ -447,30 +508,30 @@ export default function IterationManagement() {
           className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30 dark:bg-black/50"
           onClick={(e) => { if (e.target === e.currentTarget && !busy) setActive(null); }}
         >
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
+          <div className="bg-paper border border-rule rounded-xl shadow-soft w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
             {/* 头部 */}
-            <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700 flex-shrink-0">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-rule flex-shrink-0">
               <div className="min-w-0">
-                <span className="font-semibold text-gray-800 dark:text-gray-100">{t("iter.reviewTitle")}</span>
-                <span className="text-sm text-gray-400 dark:text-gray-500 ml-2">{active.module_title}</span>
+                <span className="font-semibold text-ink">{t("iter.reviewTitle")}</span>
+                <span className="text-sm text-muted ml-2">{active.module_title}</span>
               </div>
-              <button onClick={() => setActive(null)} className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-sm shrink-0">
+              <button onClick={() => setActive(null)} className="text-muted hover:text-ink text-sm shrink-0">
                 ✕
               </button>
             </div>
 
             <div className="px-5 py-4 overflow-y-auto flex-1 flex flex-col gap-4">
               {/* 元信息 */}
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-                <span>{t("iter.metaApplicant")}<span className="text-gray-700 dark:text-gray-200">{active.user_email}</span></span>
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
+                <span>{t("iter.metaApplicant")}<span className="text-ink">{active.user_email}</span></span>
                 <span>{t("iter.metaSubmitTime")}{fmt(active.created_at)}</span>
                 <span>
                   {t("iter.metaStatus")}
-                  <span className={`ml-1 px-1.5 py-0.5 rounded ${(STATUS[active.status] ?? STATUS.pending).cls}`}>
+                  <span className={`ml-1 px-1.5 py-0.5 rounded-full ${(STATUS[active.status] ?? STATUS.pending).cls}`}>
                     {t((STATUS[active.status] ?? STATUS.pending).labelKey)}
                   </span>
                 </span>
-                <span>{t("iter.metaDeposit")}<span className="text-gray-700 dark:text-gray-200">{depositText(active, t)}</span></span>
+                <span>{t("iter.metaDeposit")}<span className="text-ink">{depositText(active, t)}</span></span>
                 {active.status !== "pending" && (
                   <span>{t("iter.metaReviewTime")}{fmt(active.reviewed_at)}</span>
                 )}
@@ -480,51 +541,54 @@ export default function IterationManagement() {
               </div>
 
               {active.review_note && (
-                <div className="text-xs bg-gray-50 border border-gray-200 dark:bg-gray-900/40 dark:border-gray-700 rounded-lg px-3 py-2 text-gray-600 dark:text-gray-300">
+                <div className="text-xs bg-paper-2 border border-rule rounded-lg px-3 py-2 text-muted">
                   {t("iter.reviewNote", { note: active.review_note })}
                 </div>
               )}
 
+              {/* AI 评审（仅供参考，不影响押金/奖励） */}
+              <AIReviewCard score={active.ai_score} review={active.ai_review} onRescore={doRescore} />
+
               {/* 迭代介绍 */}
               <div>
-                <div className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">{t("iter.introLabel")}</div>
-                <div className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-gray-50 dark:bg-gray-900/40">
+                <div className="text-sm font-medium text-ink mb-1">{t("iter.introLabel")}</div>
+                <div className="text-sm text-muted whitespace-pre-wrap border border-rule rounded-lg px-3 py-2 bg-paper-2">
                   {active.intro}
                 </div>
               </div>
 
               {/* 完整内容 */}
               <div>
-                <div className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">{t("iter.fullContent")}</div>
-                <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden h-[320px]">
+                <div className="text-sm font-medium text-ink mb-1">{t("iter.fullContent")}</div>
+                <div className="border border-rule rounded-lg overflow-hidden h-[320px]">
                   <ModuleEditor key={active.id} content={active.content} readOnly />
                 </div>
               </div>
 
               {/* 驳回子表单 */}
               {rejecting && (
-                <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-gray-50 dark:bg-gray-900/40 flex flex-col gap-3">
-                  <div className="text-sm font-medium text-gray-700 dark:text-gray-200">{t("iter.rejectThis")}</div>
+                <div className="border border-rule rounded-lg p-3 bg-paper-2 flex flex-col gap-3">
+                  <div className="text-sm font-medium text-ink">{t("iter.rejectThis")}</div>
                   <div>
-                    <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1">{t("iter.rejectNoteLabel")}</label>
+                    <label className="text-xs text-muted block mb-1">{t("iter.rejectNoteLabel")}</label>
                     <textarea
                       value={rejectNote}
                       onChange={(e) => setRejectNote(e.target.value)}
                       rows={2}
                       placeholder={t("iter.rejectNotePlaceholder")}
-                      className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
+                      className="w-full border border-rule rounded-lg px-3 py-2 text-sm bg-paper text-ink placeholder-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft resize-y"
                     />
                   </div>
                   {active.deposit_paid > 0 && (
                     <div>
-                      <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1">{t("iter.depositHandling")}</label>
+                      <label className="text-xs text-muted block mb-1">{t("iter.depositHandling")}</label>
                       <div className="flex gap-2">
                         <button
                           onClick={() => setRejectRefund(true)}
                           className={`flex-1 rounded-lg py-1.5 text-sm font-medium border transition-colors ${
                             rejectRefund
-                              ? "bg-blue-500 text-white border-blue-500"
-                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
+                              ? "bg-accent text-accent-fg border-accent"
+                              : "bg-paper text-muted border-rule hover:bg-paper-2"
                           }`}
                         >
                           {t("iter.refundDeposit", { amt: active.deposit_paid.toFixed(2) })}
@@ -534,13 +598,13 @@ export default function IterationManagement() {
                           className={`flex-1 rounded-lg py-1.5 text-sm font-medium border transition-colors ${
                             !rejectRefund
                               ? "bg-red-500 text-white border-red-500"
-                              : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
+                              : "bg-paper text-muted border-rule hover:bg-paper-2"
                           }`}
                         >
                           {t("iter.forfeitDeposit", { amt: active.deposit_paid.toFixed(2) })}
                         </button>
                       </div>
-                      <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+                      <p className="text-[11px] text-muted mt-1">
                         {rejectRefund ? t("iter.refundHint") : t("iter.forfeitHint")}
                       </p>
                     </div>
@@ -550,11 +614,11 @@ export default function IterationManagement() {
             </div>
 
             {/* 底部操作 */}
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700 flex-shrink-0">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-rule flex-shrink-0">
               {active.status !== "pending" ? (
                 <button
                   onClick={() => setActive(null)}
-                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
+                  className="px-4 py-2 text-sm text-muted hover:text-ink"
                 >
                   {t("common.close")}
                 </button>
@@ -563,7 +627,7 @@ export default function IterationManagement() {
                   <button
                     onClick={() => setRejecting(false)}
                     disabled={busy}
-                    className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 disabled:opacity-50"
+                    className="px-4 py-2 text-sm text-muted hover:text-ink disabled:opacity-50"
                   >
                     {t("iter.back")}
                   </button>
@@ -580,7 +644,7 @@ export default function IterationManagement() {
                   <button
                     onClick={() => setRejecting(true)}
                     disabled={busy}
-                    className="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 disabled:opacity-50"
+                    className="px-4 py-2 text-sm rounded-lg border border-rule text-muted hover:bg-paper-2 hover:text-ink disabled:opacity-50"
                   >
                     {t("iter.reject")}
                   </button>

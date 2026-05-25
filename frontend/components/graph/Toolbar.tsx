@@ -62,17 +62,17 @@ export default function Toolbar() {
     <div className="absolute top-4 left-4 z-10 flex gap-2">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 rounded-lg px-4 py-2 text-sm font-medium shadow hover:bg-gray-50 dark:hover:bg-gray-700"
+        className="bg-paper border border-rule text-ink rounded-lg shadow-soft px-4 py-2 text-sm font-medium hover:bg-paper-2"
       >
         ＋ {t("toolbar.newModule")}
       </button>
 
       {open && (
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-lg p-4 w-64 flex flex-col gap-3">
-          <div className="font-semibold text-gray-700 dark:text-gray-100">
+        <div className="bg-paper border border-rule rounded-xl shadow-soft p-4 w-64 flex flex-col gap-3">
+          <div className="font-semibold text-ink">
             {t("toolbar.newModule")}
             {!isAdmin && (
-              <span className="ml-2 text-[10px] font-normal text-emerald-600 bg-emerald-50 border border-emerald-200 dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30 rounded px-1.5 py-0.5">
+              <span className="ml-2 text-[10px] font-normal text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 rounded-full px-2 py-0.5">
                 {t("toolbar.private")}
               </span>
             )}
@@ -84,15 +84,15 @@ export default function Toolbar() {
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
             placeholder={t("toolbar.titlePlaceholder")}
-            className="border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+            className="border border-rule bg-paper-2 text-ink placeholder-muted rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
           />
 
           <div>
-            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{t("toolbar.type")}</label>
+            <label className="text-xs text-muted mb-1 block">{t("toolbar.type")}</label>
             <select
               value={moduleType}
               onChange={(e) => setModuleType(e.target.value)}
-              className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-lg px-2 py-2 text-sm"
+              className="w-full border border-rule bg-paper-2 text-ink rounded-lg px-2 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
             >
               {TYPES.map((ty) => (
                 <option key={ty.value} value={ty.value}>{t(ty.labelKey)}</option>
@@ -101,7 +101,7 @@ export default function Toolbar() {
           </div>
 
           <div>
-            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{t("toolbar.price")}</label>
+            <label className="text-xs text-muted mb-1 block">{t("toolbar.price")}</label>
             <input
               type="number"
               min={0}
@@ -110,10 +110,10 @@ export default function Toolbar() {
               onChange={(e) => setPrice(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleCreate()}
               placeholder="0"
-              className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+              className="w-full border border-rule bg-paper-2 text-ink placeholder-muted rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
             />
             {!isAdmin && (
-              <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 leading-tight">
+              <p className="text-[10px] text-muted mt-1 leading-tight">
                 {t("toolbar.priceHint")}
               </p>
             )}
@@ -123,19 +123,19 @@ export default function Toolbar() {
             <button
               onClick={handleCreate}
               disabled={loading || !title.trim()}
-              className="flex-1 bg-blue-500 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+              className="flex-1 bg-accent text-accent-fg rounded-lg py-2 text-sm font-medium hover:opacity-90 disabled:opacity-50"
             >
               {loading ? t("toolbar.creating") : t("toolbar.create")}
             </button>
             <button
               onClick={() => setOpen(false)}
-              className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
+              className="px-4 py-2 text-sm text-muted hover:text-ink"
             >
               {t("common.cancel")}
             </button>
           </div>
 
-          <p className="text-xs text-gray-400 dark:text-gray-500">
+          <p className="text-xs text-muted">
             {isAdmin ? t("toolbar.hint.admin") : t("toolbar.hint.user")}
           </p>
         </div>

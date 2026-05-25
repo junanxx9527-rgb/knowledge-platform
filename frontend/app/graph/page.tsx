@@ -55,17 +55,20 @@ export default function GraphPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center text-gray-400 dark:text-gray-500">
+      <div className="flex h-screen items-center justify-center text-muted bg-paper-2">
         {t("common.loading")}
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen relative bg-gray-50 dark:bg-gray-900">
+    <div className="h-screen w-screen relative bg-paper-2">
       {/* 顶部栏 */}
-      <div className="absolute top-0 left-0 right-0 h-12 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center px-4 z-20 gap-4">
-        <span className="font-semibold text-gray-700 dark:text-gray-100 shrink-0">{t("graph.title")}</span>
+      <div className="absolute top-0 left-0 right-0 h-12 bg-paper border-b border-rule flex items-center px-4 z-20 gap-4">
+        <div className="flex items-center gap-2 shrink-0">
+          <span aria-hidden className="h-4 w-1 bg-accent" />
+          <span className="font-bold text-ink tracking-tight">{t("graph.title")}</span>
+        </div>
 
         {/* 搜索框 */}
         <div className="relative">
@@ -73,10 +76,10 @@ export default function GraphPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("graph.search.placeholder")}
-            className="border border-gray-200 dark:border-gray-600 rounded-lg pl-8 pr-3 py-1.5 text-sm w-52 focus:outline-none focus:ring-2 focus:ring-blue-300 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500"
+            className="border border-rule rounded-lg pl-8 pr-3 py-1.5 text-sm w-52 bg-paper-2 text-ink placeholder-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
           />
           <svg
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 dark:text-gray-500 pointer-events-none"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted pointer-events-none"
             fill="none" stroke="currentColor" viewBox="0 0 24 24"
           >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -85,14 +88,14 @@ export default function GraphPage() {
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-xs leading-none"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink text-xs leading-none"
             >
               ✕
             </button>
           )}
         </div>
 
-        <span className="text-xs text-gray-400 dark:text-gray-500 hidden md:block">
+        <span className="text-xs text-muted hidden md:block">
           {t("graph.hint")}
         </span>
 
@@ -109,7 +112,7 @@ export default function GraphPage() {
                   console.error("reset positions failed:", err);
                 }
               }}
-              className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 font-medium"
+              className="text-xs text-muted hover:text-ink font-medium"
               title={t("graph.resetTitle")}
             >
               {t("graph.reset")}
@@ -119,7 +122,7 @@ export default function GraphPage() {
           {currentUser?.role === "admin" && (
             <button
               onClick={() => router.push("/admin")}
-              className="text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium flex items-center gap-1.5"
+              className="text-xs text-accent hover:opacity-80 font-medium flex items-center gap-1.5"
             >
               {t("graph.adminPanel")}
               {(pendingIterations + pendingSubmits) > 0 && (
@@ -132,21 +135,21 @@ export default function GraphPage() {
           {currentUser && (
             <button
               onClick={() => router.push("/profile")}
-              className="flex items-center gap-2 text-xs text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
+              className="flex items-center gap-2 text-xs text-muted hover:text-ink"
               title={t("graph.profileTitle")}
             >
               <Avatar user={currentUser} size={26} />
               <span className="hidden md:flex items-center gap-1.5">
                 {currentUser.nickname || currentUser.email}
                 {currentUser.role === "admin" && (
-                  <span className="px-1.5 py-0.5 bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300 rounded text-[10px] font-medium">{t("shell.admin")}</span>
+                  <span className="px-2 py-0.5 bg-accent-soft text-accent rounded-full text-[10px] font-medium">{t("shell.admin")}</span>
                 )}
               </span>
             </button>
           )}
           <button
             onClick={() => { localStorage.removeItem("token"); setCurrentUser(null); router.push("/"); }}
-            className="text-xs text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+            className="text-xs text-muted hover:text-ink"
           >
             {t("graph.logout")}
           </button>

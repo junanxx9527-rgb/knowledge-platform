@@ -51,18 +51,18 @@ export default function ProfilePortfolio() {
 
   return (
     <div className="p-8">
-      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("section.portfolio")}</h2>
-      <p className="text-xs text-gray-400 dark:text-gray-500 mb-5">{t("port.desc")}</p>
+      <h2 className="text-lg font-semibold text-ink mb-1">{t("section.portfolio")}</h2>
+      <p className="text-xs text-muted mb-5">{t("port.desc")}</p>
 
       {/* Tab */}
-      <div className="flex gap-1 border-b border-gray-200 dark:border-gray-700 mb-5">
+      <div className="flex gap-1 border-b border-rule mb-5">
         <TabBtn active={tab === "created"} onClick={() => setTab("created")}>
           {t("port.created")}
-          <span className="ml-1.5 text-xs text-gray-400 dark:text-gray-500">{created.length}</span>
+          <span className="ml-1.5 text-xs text-muted tnum">{created.length}</span>
         </TabBtn>
         <TabBtn active={tab === "iterated"} onClick={() => setTab("iterated")}>
           {t("port.iterated")}
-          <span className="ml-1.5 text-xs text-gray-400 dark:text-gray-500">{iterated.length}</span>
+          <span className="ml-1.5 text-xs text-muted tnum">{iterated.length}</span>
         </TabBtn>
       </div>
 
@@ -90,8 +90,8 @@ function TabBtn({
       onClick={onClick}
       className={`px-4 py-2 -mb-px border-b-2 text-sm font-medium transition-colors ${
         active
-          ? "border-blue-500 text-blue-600 dark:text-blue-400"
-          : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          ? "border-accent text-accent"
+          : "border-transparent text-muted hover:text-ink"
       }`}
     >
       {children}
@@ -125,24 +125,24 @@ function CreatedList({
         <li
           key={m.id}
           onClick={() => onOpen(m.id)}
-          className="border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 cursor-pointer hover:border-blue-300 hover:bg-blue-50/30 dark:hover:border-blue-500/50 dark:hover:bg-blue-500/10 transition-colors"
+          className="border border-rule rounded-xl px-4 py-3 bg-paper cursor-pointer card-hover"
         >
           <div className="flex items-center gap-2 mb-1">
             <span
-              className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${TYPE_CLS[m.module_type] || ""}`}
+              className={`text-[10px] px-1.5 py-0.5 rounded-md border font-medium ${TYPE_CLS[m.module_type] || ""}`}
             >
               {t(`node.typeShort.${m.module_type}`)}
             </span>
             {m.owner_user_id && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 font-medium">
+              <span className="text-[10px] px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 font-medium">
                 {t("toolbar.private")}
               </span>
             )}
-            <span className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{m.title}</span>
+            <span className="text-sm font-medium text-ink truncate">{m.title}</span>
           </div>
-          <div className="text-[11px] text-gray-400 dark:text-gray-500 flex items-center justify-between">
+          <div className="text-[11px] text-muted flex items-center justify-between">
             <span>{t("port.updatedAt", { time: fmt(m.updated_at) })}</span>
-            {m.price > 0 && <span className="text-amber-600 dark:text-amber-400">¥{m.price.toFixed(2)}</span>}
+            {m.price > 0 && <span className="text-amber-600 dark:text-amber-400 tnum">¥{m.price.toFixed(2)}</span>}
           </div>
         </li>
       ))}
@@ -176,21 +176,21 @@ function IteratedList({
         <li
           key={it.id}
           onClick={() => onOpen(it.module_id)}
-          className="border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 cursor-pointer hover:border-blue-300 hover:bg-blue-50/30 dark:hover:border-blue-500/50 dark:hover:bg-blue-500/10 transition-colors"
+          className="border border-rule rounded-xl px-4 py-3 bg-paper cursor-pointer card-hover"
         >
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">
+            <span className="text-sm font-medium text-ink truncate">
               {t("port.iteratedTo", { title: it.module_title })}
             </span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300 font-medium shrink-0">
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300 font-medium shrink-0">
               {t("app.status.approved")}
             </span>
           </div>
-          <div className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-1">{it.intro}</div>
-          <div className="text-[11px] text-gray-400 dark:text-gray-500 flex items-center justify-between">
+          <div className="text-xs text-muted line-clamp-2 mb-1">{it.intro}</div>
+          <div className="text-[11px] text-muted flex items-center justify-between">
             <span>{t("app.reviewedAt", { time: fmt(it.reviewed_at) })}</span>
             {it.reward_paid > 0 && (
-              <span className="text-amber-600 dark:text-amber-400">{t("port.reward", { amt: it.reward_paid.toFixed(2) })}</span>
+              <span className="text-amber-600 dark:text-amber-400 tnum">{t("port.reward", { amt: it.reward_paid.toFixed(2) })}</span>
             )}
           </div>
         </li>
@@ -201,9 +201,9 @@ function IteratedList({
 
 function Loading() {
   const t = useT();
-  return <div className="text-xs text-gray-400 dark:text-gray-500 py-8 text-center">{t("common.loading")}</div>;
+  return <div className="text-xs text-muted py-8 text-center">{t("common.loading")}</div>;
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="text-xs text-gray-400 dark:text-gray-500 py-12 text-center leading-relaxed">{children}</div>;
+  return <div className="text-xs text-muted py-12 text-center leading-relaxed">{children}</div>;
 }

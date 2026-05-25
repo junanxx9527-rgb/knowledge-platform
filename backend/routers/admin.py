@@ -4,6 +4,10 @@ from .. import models, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..wallet_ledger import record_tx, TX_ADMIN_GRANT
+from ..services.ai_review import (
+    KEY_AI_BASE_URL, KEY_AI_API_KEY, KEY_AI_MODEL,
+    KEY_REVIEW_RUBRIC, get_ai_config, get_rubric,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -115,3 +119,94 @@ def update_rewards(
     _set_setting(db, KEY_ITERATE_DEPOSIT, str(body.iterate_deposit))
     db.commit()
     return body
+
+
+# ---- AI 接入配置 + 评审标准 ----
+
+def _mask_key(key: str) -> str | None:
+    if not key:
+        return None
+    if len(key) <= 8:
+        return "****"
+    return f"{key[:4]}****{key[-4:]}"
+
+
+@router.get("/ai-config", response_model=schemas.AIConfigOut)
+def get_ai_config_endpoint(
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """读取 AI 接入配置（key 仅返回脱敏串，不回传明文）。"""
+    cfg = get_ai_config(db)
+    return schemas.AIConfigOut(
+        base_url=cfg["base_url"],
+        model=cfg["model"],
+        has_key=bool(cfg["api_key"]),
+        key_masked=_mask_key(cfg["api_key"]),
+    )
+
+
+@router.put("/ai-config", response_model=schemas.AIConfigOut)
+def update_ai_config_endpoint(
+    body: schemas.AIConfigUpdate,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """保存 AI 接入配置。api_key 留空或仍为掩码串时不覆盖已存 key。"""
+    old = get_ai_config(db)
+    _set_setting(db, KEY_AI_BASE_URL, (body.base_url or "").strip())
+    _set_setting(db, KEY_AI_MODEL, (body.model or "").strip())
+    incoming = (body.api_key or "").strip()
+    if incoming and incoming != _mask_key(old["api_key"]):
+        _set_setting(db, KEY_AI_API_KEY, incoming)
+    db.commit()
+    cfg = get_ai_config(db)
+    return schemas.AIConfigOut(
+        base_url=cfg["base_url"],
+        model=cfg["model"],
+        has_key=bool(cfg["api_key"]),
+        key_masked=_mask_key(cfg["api_key"]),
+    )
+
+
+@router.post("/ai-config/test")
+def test_ai_config(
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """发一条最小请求测试 AI 接入是否连通，供后台「测试」按钮调用。"""
+    cfg = get_ai_config(db)
+    if not (cfg["base_url"] and cfg["api_key"] and cfg["model"]):
+        raise HTTPException(status_code=400, detail="AI 接入未配置完整（需 base_url + api_key + model）")
+    try:
+        from openai import OpenAI
+        client = OpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"], timeout=20)
+        r = client.chat.completions.create(
+            model=cfg["model"],
+            messages=[{"role": "user", "content": "回复两个字：正常"}],
+            max_tokens=10,
+        )
+        return {"ok": True, "sample": (r.choices[0].message.content or "")[:50]}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"连接失败：{e}")
+
+
+@router.get("/review-rubric", response_model=schemas.ReviewRubricConfig)
+def get_review_rubric(
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """读取当前评审标准（未自定义则返回内置默认）。"""
+    return schemas.ReviewRubricConfig(rubric=get_rubric(db))
+
+
+@router.put("/review-rubric", response_model=schemas.ReviewRubricConfig)
+def update_review_rubric(
+    body: schemas.ReviewRubricConfig,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """保存评审标准 prompt 模板。"""
+    _set_setting(db, KEY_REVIEW_RUBRIC, body.rubric)
+    db.commit()
+    return schemas.ReviewRubricConfig(rubric=get_rubric(db))

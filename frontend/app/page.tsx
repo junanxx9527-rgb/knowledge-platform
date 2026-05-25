@@ -88,7 +88,7 @@ export default function HomePage() {
             </h1>
           </div>
 
-          <div className="relative max-w-md border border-rule bg-paper p-8 pointer-events-auto">
+          <div className="relative max-w-md border border-rule bg-paper rounded-2xl shadow-soft p-8 pointer-events-auto">
             {/* 你——地图上唯一的活动节点，钉在面板左上角 */}
             <span
               aria-hidden
@@ -134,7 +134,7 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="self-start bg-accent text-accent-fg rounded-none px-10 py-3 text-sm font-medium tracking-wide hover:opacity-90 disabled:opacity-50"
+                className="self-start bg-accent text-accent-fg rounded-lg px-10 py-3 text-sm font-medium tracking-wide hover:opacity-90 disabled:opacity-50"
               >
                 {loading ? t("common.processing") : isLogin ? t("auth.login") : t("auth.register")}
               </button>

@@ -66,28 +66,28 @@ export default function IterationDialog({ module, onClose }: Props) {
       className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30 dark:bg-black/50"
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
     >
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
+      <div className="bg-paper border border-rule rounded-xl shadow-soft w-[720px] max-w-[94vw] max-h-[88vh] flex flex-col">
         {/* 头部 */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700 flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-rule flex-shrink-0">
           <div className="min-w-0">
-            <span className="font-semibold text-gray-800 dark:text-gray-100">{t("iter.title")}</span>
-            <span className="text-sm text-gray-400 dark:text-gray-500 ml-2">{module.title}</span>
+            <span className="font-semibold text-ink">{t("iter.title")}</span>
+            <span className="text-sm text-muted ml-2">{module.title}</span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-sm shrink-0">✕</button>
+          <button onClick={onClose} className="text-muted hover:text-ink text-sm shrink-0">✕</button>
         </div>
 
         {done ? (
           <div className="px-6 py-12 text-center">
-            <div className="text-4xl mb-3">✅</div>
-            <div className="font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("iter.submitted")}</div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
+            <div aria-hidden className="mx-auto mb-4 h-1 w-10 bg-accent" />
+            <div className="font-semibold text-ink mb-1">{t("iter.submitted")}</div>
+            <p className="text-xs text-muted mb-6 leading-relaxed">
               {deposit && deposit > 0
                 ? t("iter.doneDeposit", { amt: deposit.toFixed(2) })
                 : t("iter.doneNoDeposit")}
             </p>
             <button
               onClick={onClose}
-              className="bg-blue-500 text-white rounded-lg px-6 py-2 text-sm font-medium hover:bg-blue-600"
+              className="bg-accent text-accent-fg rounded-lg px-6 py-2 text-sm font-medium hover:opacity-90"
             >
               {t("common.done")}
             </button>
@@ -97,8 +97,8 @@ export default function IterationDialog({ module, onClose }: Props) {
             <div className="px-5 py-4 overflow-y-auto flex-1 flex flex-col gap-4">
               {/* 迭代介绍 */}
               <div>
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-200 block mb-1">{t("iter.introLabel")}</label>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">
+                <label className="text-sm font-medium text-ink block mb-1">{t("iter.introLabel")}</label>
+                <p className="text-xs text-muted mb-1.5">
                   {t("iter.introHint")}
                 </p>
                 <textarea
@@ -106,17 +106,17 @@ export default function IterationDialog({ module, onClose }: Props) {
                   onChange={(e) => setIntro(e.target.value)}
                   rows={3}
                   placeholder={t("iter.introPlaceholder")}
-                  className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
+                  className="w-full border border-rule bg-paper text-ink placeholder-muted rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft resize-y"
                 />
               </div>
 
               {/* 完整内容 */}
               <div className="flex flex-col">
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-200 block mb-1">{t("iter.contentLabel")}</label>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">
+                <label className="text-sm font-medium text-ink block mb-1">{t("iter.contentLabel")}</label>
+                <p className="text-xs text-muted mb-1.5">
                   {t("iter.contentHint")}
                 </p>
-                <div className="border border-gray-300 dark:border-gray-600 rounded-lg overflow-hidden h-[340px]">
+                <div className="border border-rule rounded-lg overflow-hidden h-[340px]">
                   <ModuleEditor content={frozenContent} onChange={setContent} />
                 </div>
               </div>
@@ -124,7 +124,7 @@ export default function IterationDialog({ module, onClose }: Props) {
               {/* 押金提示 */}
               {deposit !== null && deposit > 0 && (
                 <div
-                  className={`text-xs rounded-lg px-3 py-2 border leading-relaxed ${
+                  className={`text-xs rounded-lg px-3 py-2 border leading-relaxed tnum ${
                     notEnough
                       ? "bg-red-50 border-red-200 text-red-600 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300"
                       : "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300"
@@ -136,22 +136,22 @@ export default function IterationDialog({ module, onClose }: Props) {
                 </div>
               )}
 
-              {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
+              {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             </div>
 
             {/* 底部操作 */}
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700 flex-shrink-0">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-rule flex-shrink-0">
               <button
                 onClick={onClose}
                 disabled={busy}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 disabled:opacity-50"
+                className="px-4 py-2 text-sm text-muted hover:text-ink disabled:opacity-50"
               >
                 {t("common.cancel")}
               </button>
               <button
                 onClick={submit}
                 disabled={busy || notEnough || deposit === null}
-                className="bg-blue-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+                className="bg-accent text-accent-fg rounded-lg px-5 py-2 text-sm font-medium hover:opacity-90 disabled:opacity-50"
               >
                 {busy
                   ? t("common.submitting")

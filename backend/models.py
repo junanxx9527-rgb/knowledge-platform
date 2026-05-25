@@ -162,6 +162,9 @@ class IterationRequest(Base):
     deposit_refunded: Mapped[bool] = mapped_column(Boolean, default=False)  # 押金是否已退还（驳回没收时为 False）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # AI 辅助评审（仅供管理员参考，不影响押金/奖励）：总分 0-100；详情含各维度分/理由/总评/建议
+    ai_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ai_review: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class SubmitRequest(Base):
@@ -186,3 +189,6 @@ class SubmitRequest(Base):
     deposit_refunded: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # AI 辅助评审（仅供管理员参考，不影响押金/奖励）：总分 0-100；详情含各维度分/理由/总评/建议
+    ai_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ai_review: Mapped[dict | None] = mapped_column(JSON, nullable=True)

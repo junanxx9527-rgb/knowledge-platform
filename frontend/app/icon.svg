@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 品牌标记：橙色圆底（国际橙 #ff4f00）+ 三节点「隐含三角」知识图谱，节点与连线为白。
+       几何形由「连接」生成而非实心三角；三节点等大、连线加粗，小尺寸下更清晰。 -->
+  <circle cx="16" cy="16" r="16" fill="#ff4f00"/>
+  <g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.9">
+    <line x1="16" y1="9.5" x2="8.5" y2="22.5"/>
+    <line x1="16" y1="9.5" x2="23.5" y2="22.5"/>
+    <line x1="8.5" y1="22.5" x2="23.5" y2="22.5"/>
+  </g>
+  <circle cx="8.5" cy="22.5" r="2.6" fill="#ffffff"/>
+  <circle cx="23.5" cy="22.5" r="2.6" fill="#ffffff"/>
+  <circle cx="16" cy="9.5" r="2.6" fill="#ffffff"/>
+</svg>

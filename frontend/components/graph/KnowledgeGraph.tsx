@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactFlow, {
   Background,
+  BackgroundVariant,
   Controls,
   MiniMap,
   useNodesState,
@@ -283,7 +284,9 @@ export default function KnowledgeGraph() {
   // 精简逻辑（只存私有视图位置、不动 parent_id）：user 操作公共模块
   const onNodeDragStop: NodeDragHandler = useCallback(
     async (_, draggedNode) => {
-      if (!rfInstance) return;
+      // draggedNode 偶发为 undefined（React Flow v11 在某些拖拽边缘场景下回调不带节点）——
+      // 不守卫的话下面 draggedNode.id 会直接抛 "reading 'id' of undefined"。
+      if (!rfInstance || !draggedNode) return;
       const allNodes = rfInstance.getNodes();
       try {
 
@@ -698,11 +701,15 @@ export default function KnowledgeGraph() {
         nodesDraggable={true}
         nodesConnectable={true}
         zoomOnDoubleClick={false}
+        // 指针需移动 >4px 才算拖拽：原地（双）击不再被误判为零距离拖拽，
+        // 否则已选中节点的双击会被拖拽手势吞掉 dblclick → 模块第二次打不开
+        // （也是 onNodeDragStop 收到 undefined 节点的根因）。
+        nodeDragThreshold={4}
         connectionRadius={60}
         fitView
         deleteKeyCode={null}
       >
-        <Background gap={20} color={isDark ? "#374151" : "#e5e7eb"} />
+        <Background variant={BackgroundVariant.Lines} gap={26} color={isDark ? "#262626" : "#e4e4e7"} />
         <Controls />
         <MiniMap
           nodeColor={(n) => {
@@ -771,8 +778,8 @@ export default function KnowledgeGraph() {
           className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20 dark:bg-black/50"
           onClick={(e) => { if (e.target === e.currentTarget) setAddingChildTo(null); }}
         >
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-5 w-72">
-            <div className="font-semibold text-gray-700 dark:text-gray-100 mb-3">{t("ctx.addChild")}</div>
+          <div className="bg-paper border border-rule rounded-2xl shadow-soft p-5 w-72">
+            <div className="font-semibold text-ink mb-3">{t("ctx.addChild")}</div>
             <input
               ref={addChildRef}
               value={newChildTitle}
@@ -782,19 +789,19 @@ export default function KnowledgeGraph() {
                 if (e.key === "Escape") setAddingChildTo(null);
               }}
               placeholder={t("toolbar.titlePlaceholder")}
-              className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 mb-3"
+              className="w-full border border-rule bg-paper-2 text-ink placeholder-muted rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft mb-3"
             />
             <div className="flex gap-2">
               <button
                 onClick={submitAddChild}
                 disabled={!newChildTitle.trim()}
-                className="flex-1 bg-blue-500 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+                className="flex-1 bg-accent text-accent-fg rounded-lg py-2 text-sm font-medium hover:opacity-90 disabled:opacity-50"
               >
                 {t("kg.add")}
               </button>
               <button
                 onClick={() => setAddingChildTo(null)}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
+                className="px-4 py-2 text-sm text-muted hover:text-ink"
               >
                 {t("common.cancel")}
               </button>
@@ -808,15 +815,15 @@ export default function KnowledgeGraph() {
           className="fixed inset-0 z-[999] flex items-center justify-center bg-black/20 dark:bg-black/50"
           onClick={(e) => { if (e.target === e.currentTarget) setSettingsFor(null); }}
         >
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-5 w-80">
-            <div className="font-semibold text-gray-700 dark:text-gray-100 mb-1">{t("kg.settingsTitle")}</div>
-            <div className="text-xs text-gray-400 dark:text-gray-500 mb-4 truncate">
+          <div className="bg-paper border border-rule rounded-2xl shadow-soft p-5 w-80">
+            <div className="font-semibold text-ink mb-1">{t("kg.settingsTitle")}</div>
+            <div className="text-xs text-muted mb-4 truncate">
               {modules.find((m) => m.id === settingsFor)?.title}
             </div>
 
-            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{t("kg.priceLabel")}</label>
+            <label className="text-xs text-muted mb-1 block">{t("kg.priceLabel")}</label>
             <div className="flex items-center gap-1 mb-4">
-              <span className="text-sm text-gray-400 dark:text-gray-500">¥</span>
+              <span className="text-sm text-muted">¥</span>
               <input
                 autoFocus
                 type="number"
@@ -828,20 +835,20 @@ export default function KnowledgeGraph() {
                   if (e.key === "Enter") submitSettings();
                   if (e.key === "Escape") setSettingsFor(null);
                 }}
-                className="flex-1 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                className="flex-1 border border-rule bg-paper-2 text-ink rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
               />
             </div>
 
             <div className="flex gap-2">
               <button
                 onClick={submitSettings}
-                className="flex-1 bg-blue-500 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-600"
+                className="flex-1 bg-accent text-accent-fg rounded-lg py-2 text-sm font-medium hover:opacity-90"
               >
                 {t("common.save")}
               </button>
               <button
                 onClick={() => setSettingsFor(null)}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100"
+                className="px-4 py-2 text-sm text-muted hover:text-ink"
               >
                 {t("common.cancel")}
               </button>

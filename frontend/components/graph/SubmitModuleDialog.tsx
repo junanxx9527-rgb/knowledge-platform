@@ -55,20 +55,20 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
       className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/30 dark:bg-black/50"
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
     >
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-[480px] max-w-[94vw] flex flex-col">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700">
+      <div className="bg-paper border border-rule rounded-xl shadow-soft w-[480px] max-w-[94vw] flex flex-col">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-rule">
           <div className="min-w-0">
-            <span className="font-semibold text-gray-800 dark:text-gray-100">{t("submit.title")}</span>
-            <span className="text-sm text-gray-400 dark:text-gray-500 ml-2">{module.title}</span>
+            <span className="font-semibold text-ink">{t("submit.title")}</span>
+            <span className="text-sm text-muted ml-2">{module.title}</span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 text-sm">✕</button>
+          <button onClick={onClose} className="text-muted hover:text-ink text-sm">✕</button>
         </div>
 
         {done ? (
           <div className="px-6 py-10 text-center">
-            <div className="text-4xl mb-3">📤</div>
-            <div className="font-semibold text-gray-800 dark:text-gray-100 mb-1">{t("submit.submitted")}</div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
+            <div aria-hidden className="mx-auto mb-4 h-1 w-10 bg-accent" />
+            <div className="font-semibold text-ink mb-1">{t("submit.submitted")}</div>
+            <p className="text-xs text-muted mb-6 leading-relaxed">
               {t("submit.done1")}
               <br />
               {t("submit.done2")}
@@ -77,7 +77,7 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
             </p>
             <button
               onClick={onClose}
-              className="bg-blue-500 text-white rounded-lg px-6 py-2 text-sm font-medium hover:bg-blue-600"
+              className="bg-accent text-accent-fg rounded-lg px-6 py-2 text-sm font-medium hover:opacity-90"
             >
               {t("common.done")}
             </button>
@@ -85,10 +85,10 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
         ) : (
           <>
             <div className="px-5 py-4 flex flex-col gap-3 text-sm">
-              <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
+              <p className="text-ink leading-relaxed">
                 {t("submit.desc")}
               </p>
-              <ul className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed pl-5 list-disc space-y-1">
+              <ul className="text-xs text-muted leading-relaxed pl-5 list-disc space-y-1">
                 <li>{t("submit.li1")}</li>
                 <li>{t("submit.li2")}</li>
                 <li>{t("submit.li3")}</li>
@@ -97,7 +97,7 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
 
               {deposit !== null && deposit > 0 && (
                 <div
-                  className={`text-xs rounded-lg px-3 py-2 border leading-relaxed ${
+                  className={`text-xs rounded-lg px-3 py-2 border leading-relaxed tnum ${
                     notEnough
                       ? "bg-red-50 border-red-200 text-red-600 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300"
                       : "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300"
@@ -109,26 +109,26 @@ export default function SubmitModuleDialog({ module, onClose, onSubmitted }: Pro
                 </div>
               )}
               {deposit === 0 && (
-                <div className="text-xs rounded-lg px-3 py-2 border border-gray-200 bg-gray-50 text-gray-500 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-400">
+                <div className="text-xs rounded-lg px-3 py-2 border border-rule bg-paper-2 text-muted">
                   {t("submit.noDeposit")}
                 </div>
               )}
 
-              {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
+              {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             </div>
 
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-rule">
               <button
                 onClick={onClose}
                 disabled={busy}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 disabled:opacity-50"
+                className="px-4 py-2 text-sm text-muted hover:text-ink disabled:opacity-50"
               >
                 {t("common.cancel")}
               </button>
               <button
                 onClick={submit}
                 disabled={busy || notEnough || deposit === null}
-                className="bg-blue-500 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+                className="bg-accent text-accent-fg rounded-lg px-5 py-2 text-sm font-medium hover:opacity-90 disabled:opacity-50"
               >
                 {busy
                   ? t("common.submitting")

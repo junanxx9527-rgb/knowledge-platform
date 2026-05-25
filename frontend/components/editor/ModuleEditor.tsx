@@ -1,5 +1,6 @@
 "use client";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, Editor } from "@tiptap/react";
+import { marked } from "marked";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
@@ -10,6 +11,35 @@ import { useT } from "@/lib/i18n";
 
 const lowlight = createLowlight(common);
 
+/** 粗略判断一段纯文本是否是 Markdown：含标题/列表/有序列表/引用/围栏代码/粗体/链接任一即视为是。 */
+function looksLikeMarkdown(text: string): boolean {
+  return (
+    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s|```)/.test(text) ||
+    /\*\*[^*\n]+\*\*/.test(text) ||
+    /\[[^\]]+\]\([^)]+\)/.test(text)
+  );
+}
+
+type TNode = { type?: string; text?: string; content?: TNode[] };
+
+// 仅含段落/文本/软换行、没有任何富文本结构（标题、列表、代码块、引用、图片等）的扁平文档。
+// 旧数据里 Markdown 是当纯文字存进段落的，这种文档才需要按 Markdown 重新渲染。
+const FLAT_TYPES = new Set(["doc", "paragraph", "text", "hardBreak"]);
+function isFlatDoc(node: TNode): boolean {
+  if (node.type && !FLAT_TYPES.has(node.type)) return false;
+  return (node.content ?? []).every(isFlatDoc);
+}
+
+// 把扁平文档还原成 Markdown 原文：顶层块用空行分隔，块内文本直接拼接，hardBreak 视为换行。
+function blockText(node: TNode): string {
+  if (node.type === "text") return node.text ?? "";
+  if (node.type === "hardBreak") return "\n";
+  return (node.content ?? []).map(blockText).join("");
+}
+function docToText(doc: TNode): string {
+  return (doc.content ?? []).map(blockText).join("\n\n");
+}
+
 interface Props {
   content: unknown;
   onChange?: (content: unknown) => void;
@@ -19,6 +49,8 @@ interface Props {
 export default function ModuleEditor({ content, onChange, readOnly = false }: Props) {
   const t = useT();
   const savedRef = useRef(false);
+  // handlePaste 在 useEditor 初始化时闭包捕获，此 ref 让它拿到最新的 editor 实例
+  const editorRef = useRef<Editor | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -29,6 +61,22 @@ export default function ModuleEditor({ content, onChange, readOnly = false }: Pr
     ],
     editable: !readOnly,
     content: (content as object) ?? "",
+    editorProps: {
+      // 粘贴纯文本 Markdown 时自动转富文本（整段粘贴不会触发 Tiptap 的输入规则）。
+      // 仅当「剪贴板没有 text/html（即来自 .md / 代码块的原始文本）+ 内容像 Markdown」
+      // 时介入；普通文本、从网页复制的富文本一律走默认逻辑，避免被误转。
+      // marked 产物交给 Tiptap 按 schema 解析，<script> 等非法节点会被自动丢弃，安全。
+      handlePaste(_view, event) {
+        const ed = editorRef.current;
+        if (!ed) return false;
+        if (event.clipboardData?.getData("text/html")) return false;
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        if (!text || !looksLikeMarkdown(text)) return false;
+        const html = marked.parse(text, { async: false }) as string;
+        ed.chain().focus().insertContent(html).run();
+        return true;
+      },
+    },
     onUpdate({ editor }) {
       if (onChange) {
         onChange(editor.getJSON());
@@ -38,13 +86,31 @@ export default function ModuleEditor({ content, onChange, readOnly = false }: Pr
   });
 
   useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
+
+  useEffect(() => {
     if (editor) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
 
   // 初始内容变化时同步（比如从服务器加载后）
   useEffect(() => {
     if (editor && content && !savedRef.current) {
-      editor.commands.setContent(content as object, { emitUpdate: false });
+      const doc = content as TNode;
+      // 旧数据：整篇是纯文本 Markdown（只有段落/文本，无任何富文本结构）时，
+      // 拼回原文过 marked 渲染成富文本，让标题/列表/代码块等可视化区分开。
+      // emitUpdate:false → 不回写数据库（只读访客也能看到渲染效果）；
+      // owner/admin 一旦编辑，富文本版本会随自动保存自然持久化。
+      if (isFlatDoc(doc)) {
+        const text = docToText(doc);
+        if (looksLikeMarkdown(text)) {
+          const html = marked.parse(text, { async: false }) as string;
+          editor.commands.setContent(html, { emitUpdate: false });
+          savedRef.current = true;
+          return;
+        }
+      }
+      editor.commands.setContent(doc as object, { emitUpdate: false });
       savedRef.current = true;
     }
   }, [editor, content]);
@@ -54,21 +120,21 @@ export default function ModuleEditor({ content, onChange, readOnly = false }: Pr
   return (
     <div className="flex flex-col h-full">
       {/* 工具栏（只读时隐藏） */}
-      {!readOnly && <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+      {!readOnly && <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-rule bg-paper-2">
         <ToolBtn onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} label="B" title={t("editor.t.bold")} />
         <ToolBtn onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} label="I" title={t("editor.t.italic")} />
         <ToolBtn onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive("strike")} label="S̶" title={t("editor.t.strike")} />
-        <div className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+        <div className="w-px bg-rule mx-1" />
         <ToolBtn onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} active={editor.isActive("heading", { level: 1 })} label="H1" title={t("editor.t.h1")} />
         <ToolBtn onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })} label="H2" title={t("editor.t.h2")} />
         <ToolBtn onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} active={editor.isActive("heading", { level: 3 })} label="H3" title={t("editor.t.h3")} />
-        <div className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+        <div className="w-px bg-rule mx-1" />
         <ToolBtn onClick={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive("bulletList")} label={t("editor.l.bulletList")} title={t("editor.t.bulletList")} />
         <ToolBtn onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive("orderedList")} label={t("editor.l.orderedList")} title={t("editor.t.orderedList")} />
-        <div className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+        <div className="w-px bg-rule mx-1" />
         <ToolBtn onClick={() => editor.chain().focus().toggleCodeBlock().run()} active={editor.isActive("codeBlock")} label={t("editor.l.codeBlock")} title={t("editor.t.codeBlock")} />
         <ToolBtn onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive("blockquote")} label={t("editor.l.quote")} title={t("editor.t.quote")} />
-        <div className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+        <div className="w-px bg-rule mx-1" />
         <ToolBtn
           onClick={() => {
             const url = window.prompt(t("editor.imageUrlPrompt"));
@@ -83,7 +149,7 @@ export default function ModuleEditor({ content, onChange, readOnly = false }: Pr
       {/* 编辑区 */}
       <EditorContent
         editor={editor}
-        className="flex-1 overflow-y-auto px-8 py-6 prose prose-sm dark:prose-invert max-w-none text-gray-800 dark:text-gray-100 focus:outline-none"
+        className="flex-1 overflow-y-auto px-8 py-6 max-w-none text-ink focus:outline-none"
       />
     </div>
   );
@@ -104,8 +170,8 @@ function ToolBtn({
     <button
       onClick={onClick}
       title={title}
-      className={`px-2 py-1 text-xs rounded transition-colors ${
-        active ? "bg-blue-500 text-white" : "hover:bg-gray-200 text-gray-700 dark:hover:bg-gray-700 dark:text-gray-200"
+      className={`px-2 py-1 text-xs rounded-md transition-colors ${
+        active ? "bg-accent text-accent-fg" : "hover:bg-paper-2 text-ink"
       }`}
     >
       {label}

@@ -44,10 +44,10 @@ function SubBtn({
   return (
     <button
       onClick={onClick}
-      className={`px-3 py-2 rounded-lg text-sm text-left transition-colors ${
+      className={`rounded-lg px-3 py-2 text-sm text-left transition-colors ${
         active
-          ? "bg-blue-50 text-blue-700 font-medium dark:bg-blue-500/15 dark:text-blue-300"
-          : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800"
+          ? "bg-accent-soft text-accent font-medium"
+          : "text-muted hover:text-ink hover:bg-paper-2"
       }`}
     >
       {children}
@@ -58,7 +58,7 @@ function SubBtn({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1.5">{label}</label>
+      <label className="block text-xs text-muted mb-1.5">{label}</label>
       {children}
     </div>
   );
@@ -67,32 +67,29 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function SectionTitle({ title, desc }: { title: string; desc: string }) {
   return (
     <>
-      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-1">{title}</h2>
-      <p className="text-xs text-gray-400 dark:text-gray-500 mb-5">{desc}</p>
+      <h2 className="text-lg font-semibold text-ink mb-1">{title}</h2>
+      <p className="text-xs text-muted mb-5">{desc}</p>
     </>
   );
 }
 
-function Placeholder({ icon, children }: { icon: string; children: React.ReactNode }) {
+function Placeholder({ children }: { children: React.ReactNode }) {
   return (
-    <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-xl p-10 text-center text-sm text-gray-400 dark:text-gray-500 leading-relaxed bg-gray-50/40 dark:bg-gray-800/40">
-      <div className="text-3xl mb-3">{icon}</div>
+    <div className="border border-rule rounded-xl p-10 text-center text-sm text-muted leading-relaxed bg-paper-2">
       {children}
     </div>
   );
 }
 
-/** 选项卡片：主题与语言共用同一套视觉。 */
+/** 选项卡片：主题与语言共用同一套视觉。选中态用橙色浅底 + 橙边标记。 */
 function OptionCard({
   active,
   onClick,
-  icon,
   label,
   desc,
 }: {
   active: boolean;
   onClick: () => void;
-  icon?: string;
   label: string;
   desc?: string;
 }) {
@@ -102,27 +99,20 @@ function OptionCard({
       aria-pressed={active}
       className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${
         active
-          ? "border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-500/15"
-          : "border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
+          ? "border-accent bg-accent-soft"
+          : "border-rule hover:bg-paper-2"
       }`}
     >
-      {icon && <span className="text-xl leading-none">{icon}</span>}
-      <span
-        className={`text-sm font-medium ${
-          active ? "text-blue-700 dark:text-blue-300" : "text-gray-700 dark:text-gray-200"
-        }`}
-      >
-        {label}
-      </span>
-      {desc && <span className="text-xs text-gray-400 dark:text-gray-500">{desc}</span>}
+      <span className="text-sm font-medium text-ink">{label}</span>
+      {desc && <span className="text-xs text-muted">{desc}</span>}
     </button>
   );
 }
 
-const THEME_OPTIONS: { key: ThemeMode; icon: string }[] = [
-  { key: "light", icon: "☀️" },
-  { key: "dark", icon: "🌙" },
-  { key: "system", icon: "🖥️" },
+const THEME_OPTIONS: { key: ThemeMode }[] = [
+  { key: "light" },
+  { key: "dark" },
+  { key: "system" },
 ];
 
 function GeneralSection() {
@@ -149,13 +139,12 @@ function GeneralSection() {
               key={o.key}
               active={mode === o.key}
               onClick={() => chooseTheme(o.key)}
-              icon={o.icon}
               label={t(`theme.${o.key}`)}
               desc={t(`theme.${o.key}.desc`)}
             />
           ))}
         </div>
-        <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
+        <p className="text-xs text-muted mt-2">
           {mode === "system" ? t("theme.hint.system") : t("theme.hint.fixed")}
         </p>
       </Field>
@@ -172,13 +161,13 @@ function GeneralSection() {
               />
             ))}
           </div>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">{t("general.language.hint")}</p>
+          <p className="text-xs text-muted mt-2">{t("general.language.hint")}</p>
         </Field>
       </div>
 
       <div className="mt-6">
         <Field label={t("general.other.label")}>
-          <Placeholder icon="⚙️">{t("general.other.placeholder")}</Placeholder>
+          <Placeholder>{t("general.other.placeholder")}</Placeholder>
         </Field>
       </div>
     </div>
@@ -219,7 +208,7 @@ function SecuritySection() {
   else if (next.length > 0 && next === cur) hint = t("security.hint.same");
 
   const inputCls =
-    "w-full border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-500/50";
+    "w-full border border-rule rounded-lg px-3 py-2 text-sm bg-paper text-ink focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft";
 
   return (
     <div className="max-w-2xl">
@@ -258,14 +247,14 @@ function SecuritySection() {
         <button
           disabled={!canSubmit}
           onClick={handleSubmit}
-          className="px-4 py-2 bg-blue-500 text-white rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+          className="px-5 py-2 bg-accent text-accent-fg rounded-lg text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {busy ? t("common.saving") : t("common.save")}
         </button>
 
-        {hint && <div className="text-xs text-gray-400 dark:text-gray-500">{hint}</div>}
+        {hint && <div className="text-xs text-muted">{hint}</div>}
         {msg && (
-          <div className={`text-xs ${msg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-red-500 dark:text-red-400"}`}>
+          <div className={`text-xs ${msg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
             {msg.text}
           </div>
         )}
@@ -279,7 +268,7 @@ function PrivacyPlaceholder() {
   return (
     <div className="max-w-2xl">
       <SectionTitle title={t("privacy.title")} desc={t("privacy.desc")} />
-      <Placeholder icon="🔒">{t("privacy.placeholder")}</Placeholder>
+      <Placeholder>{t("privacy.placeholder")}</Placeholder>
     </div>
   );
 }
@@ -289,7 +278,7 @@ function NotificationsPlaceholder() {
   return (
     <div className="max-w-2xl">
       <SectionTitle title={t("notifications.title")} desc={t("notifications.desc")} />
-      <Placeholder icon="🔔">{t("notifications.placeholder")}</Placeholder>
+      <Placeholder>{t("notifications.placeholder")}</Placeholder>
     </div>
   );
 }
@@ -312,18 +301,18 @@ function AboutSection() {
 
       <div className="space-y-4">
         <Field label={t("about.appName.label")}>
-          <span className="text-sm text-gray-700 dark:text-gray-200">{t("about.appName.value")}</span>
+          <span className="text-sm text-ink">{t("about.appName.value")}</span>
         </Field>
         <Field label={t("about.version.label")}>
-          <span className="text-sm text-gray-700 dark:text-gray-200">{version ?? t("common.loading")}</span>
+          <span className="text-sm text-ink tnum">{version ?? t("common.loading")}</span>
         </Field>
         <Field label={t("about.intro.label")}>
-          <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+          <p className="text-sm text-muted leading-relaxed">
             {t("about.intro.value")}
           </p>
         </Field>
         <Field label={t("about.feedback.label")}>
-          <span className="text-sm text-gray-500 dark:text-gray-400">{t("about.feedback.value")}</span>
+          <span className="text-sm text-muted">{t("about.feedback.value")}</span>
         </Field>
       </div>
     </div>

@@ -71,100 +71,89 @@ export default function ContextMenu({
   }, [onClose]);
 
   const itemCls =
-    "w-full text-left px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-2.5";
+    "w-full text-left px-4 py-2.5 text-sm text-ink hover:bg-paper-2 flex items-center";
 
   return (
     <div
       ref={ref}
-      className="fixed z-[1000] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1 min-w-[192px] select-none"
+      className="fixed z-[1000] bg-paper border border-rule rounded-xl shadow-soft py-1 min-w-[192px] select-none"
       style={{ left: pos.x, top: pos.y }}
     >
       {showFullMenu ? (
         <>
           <button onClick={onAddChild} className={itemCls}>
-            <span className="text-base">＋</span>
             {t("ctx.addChild")}
           </button>
           <button onClick={onRename} className={itemCls}>
-            <span className="text-base">✎</span>
             {t("ctx.rename")}
           </button>
           <div className="relative">
             <button
               onClick={toggleSubmenu}
-              className={`${itemCls} ${submenuOpen ? "bg-gray-50 dark:bg-gray-700" : ""}`}
+              className={`${itemCls} ${submenuOpen ? "bg-paper-2" : ""}`}
             >
-              <span className="text-base">⚙</span>
               {t("ctx.settings")}
-              <span className="ml-auto text-gray-400 dark:text-gray-500 text-xs">▸</span>
+              <span className="ml-auto text-muted text-xs">▸</span>
             </button>
             {submenuOpen && (
               <div
                 className={`absolute top-0 ${
                   submenuSide === "right" ? "left-full ml-1" : "right-full mr-1"
-                } bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1 min-w-[180px]`}
+                } bg-paper border border-rule rounded-xl shadow-soft py-1 min-w-[180px]`}
               >
                 <button onClick={onPriceSettings} className={itemCls}>
-                  <span className="text-base">💰</span>
                   {t("ctx.priceSettings")}
                 </button>
                 {/* 私有模块只有 owner 一人，没必要看贡献者列表；其余（admin 看公共）展示 */}
                 {!isOwned && (
                   <button onClick={onViewContributors} className={itemCls}>
-                    <span className="text-base">👥</span>
                     {t("ctx.viewDetails")}
                   </button>
                 )}
                 {/* 用户私有模块独有：申请把该模块发布为公共模块（带保证金） */}
                 {isOwned && (
                   <button onClick={onSubmitModule} className={itemCls}>
-                    <span className="text-base">📤</span>
                     {t("ctx.submitModule")}
                   </button>
                 )}
               </div>
             )}
           </div>
-          <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
+          <div className="border-t border-rule my-1" />
           <button
             onClick={onDeleteSelf}
-            className="w-full text-left px-4 py-2.5 text-sm text-orange-500 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 flex items-center gap-2.5"
+            className="w-full text-left px-4 py-2.5 text-sm text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 flex items-center"
           >
-            <span className="text-base">✕</span>
             {t("ctx.deleteSelf")}
           </button>
           <button
             onClick={onDeleteCascade}
-            className="w-full text-left px-4 py-2.5 text-sm text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5"
+            className="w-full text-left px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center"
           >
-            <span className="text-base">✕</span>
             {t("ctx.deleteCascade")}
           </button>
         </>
       ) : isOwned && pendingSubmit ? (
         /* 自己的私有模块、审核中：菜单收窄为查看 + 取消审核 */
         <>
-          <div className="px-4 pt-2 pb-1.5 text-[11px] text-amber-700 dark:text-amber-400 leading-snug border-b border-gray-100 dark:border-gray-700">
+          <div className="px-4 pt-2 pb-1.5 text-[11px] text-amber-700 dark:text-amber-400 leading-snug border-b border-rule">
             {t("ctx.pendingTitle")}
-            <div className="text-gray-400 dark:text-gray-500 mt-0.5">{t("ctx.pendingDesc")}</div>
+            <div className="text-muted mt-0.5">{t("ctx.pendingDesc")}</div>
           </div>
           <button onClick={onViewContributors} className={itemCls}>
-            <span className="text-base">👥</span>
             {t("ctx.viewDetails")}
           </button>
-          <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
+          <div className="border-t border-rule my-1" />
           <button
             onClick={onCancelSubmit}
-            className="w-full text-left px-4 py-2.5 text-sm text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5"
+            className="w-full text-left px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center"
           >
-            <span className="text-base">↩</span>
             {t("ctx.cancelSubmit")}
           </button>
         </>
       ) : (
         <>
           <button onClick={onViewContributors} className={itemCls}>
-            <span className="text-base">👥</span>
             {t("ctx.viewDetails")}
           </button>
           <button
@@ -172,11 +161,10 @@ export default function ContextMenu({
             disabled={locked}
             className={`${itemCls} disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
           >
-            <span className="text-base">🔀</span>
             {t("ctx.requestIteration")}
           </button>
           {locked && (
-            <div className="px-4 pb-2 -mt-0.5 text-[11px] text-gray-400 dark:text-gray-500 leading-snug">
+            <div className="px-4 pb-2 -mt-0.5 text-[11px] text-muted leading-snug">
               {t("ctx.lockedHint")}
             </div>
           )}

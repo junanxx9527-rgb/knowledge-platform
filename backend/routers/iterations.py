@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from sqlalchemy.orm import Session
 from datetime import datetime
 from .. import models, schemas
@@ -11,6 +11,7 @@ from .modules import _has_full_access
 from .admin import (
     require_admin, _get_setting, _to_float, KEY_ITERATE_REWARD, KEY_ITERATE_DEPOSIT,
 )
+from ..services.ai_review import score_content, coerce_score
 
 router = APIRouter(prefix="/iterations", tags=["iterations"])
 
@@ -31,12 +32,15 @@ def _serialize(req: models.IterationRequest, module_title: str, user_email: str)
         deposit_refunded=req.deposit_refunded or False,
         created_at=req.created_at,
         reviewed_at=req.reviewed_at,
+        ai_score=req.ai_score,
+        ai_review=req.ai_review,
     )
 
 
 @router.post("", response_model=schemas.IterationOut)
 def submit_iteration(
     body: schemas.IterationCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -88,6 +92,9 @@ def submit_iteration(
         )
     db.commit()
     db.refresh(req)
+    # 评审改为「管理员手动触发」（迭代管理页的 AI 评审按钮），这里不自动打分，保持可控、省 token。
+    # 若将来想恢复「提交即自动评分」，取消下一行注释即可。
+    # background_tasks.add_task(_score_iteration_bg, req.id)
     return _serialize(req, module.title, current_user.email)
 
 
@@ -262,3 +269,59 @@ def batch_delete_iterations(
         db.delete(r)
     db.commit()
     return {"deleted": len(reqs)}
+
+
+# ---- AI 辅助评分 ----
+
+def _score_iteration_bg(iteration_id: str):
+    """后台给迭代申请打分并写回 ai_score / ai_review。失败静默，绝不影响用户提交。"""
+    from ..database import SessionLocal
+    db = SessionLocal()
+    try:
+        req = db.query(models.IterationRequest).filter(
+            models.IterationRequest.id == iteration_id
+        ).first()
+        if not req or req.status != "pending":
+            return
+        module = db.query(models.Module).filter(models.Module.id == req.module_id).first()
+        if not module:
+            return
+        result = score_content(db, content=req.content, intro=req.intro, module_type=module.module_type)
+        if result is None:
+            return  # AI 未配置
+        req.ai_score = coerce_score(result)
+        req.ai_review = result
+        db.commit()
+    except Exception:
+        db.rollback()  # 评分失败留空，管理员可在审核界面手动重评
+    finally:
+        db.close()
+
+
+@router.post("/{iteration_id}/rescore", response_model=schemas.IterationOut)
+def rescore_iteration(
+    iteration_id: str,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_admin),
+):
+    """管理员在审核界面手动触发（或重新）AI 评分，同步返回结果。"""
+    req = db.query(models.IterationRequest).filter(
+        models.IterationRequest.id == iteration_id
+    ).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="迭代申请不存在")
+    module = db.query(models.Module).filter(models.Module.id == req.module_id).first()
+    if not module:
+        raise HTTPException(status_code=404, detail="对应模块已不存在")
+    try:
+        result = score_content(db, content=req.content, intro=req.intro, module_type=module.module_type)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"AI 评分失败：{e}")
+    if result is None:
+        raise HTTPException(status_code=400, detail="AI 接入未配置，请先在后台填写 base_url / api_key / model")
+    req.ai_score = coerce_score(result)
+    req.ai_review = result
+    db.commit()
+    db.refresh(req)
+    applicant = db.query(models.User).filter(models.User.id == req.user_id).first()
+    return _serialize(req, module.title, applicant.email if applicant else "")
