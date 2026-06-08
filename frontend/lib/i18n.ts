@@ -44,6 +44,10 @@ const ZH: Dict = {
   "graph.adminPanel": "管理后台",
   "graph.profileTitle": "进入个人主页",
   "graph.logout": "退出",
+  "graph.mode.readonly": "只读",
+  "graph.mode.editing": "编辑中",
+  "graph.mode.toEditing": "当前只读，点击进入编辑模式",
+  "graph.mode.toReadonly": "当前可编辑，点击切回只读（防误触）",
 
   "toolbar.newModule": "新建模块",
   "toolbar.private": "个人",
@@ -486,6 +490,10 @@ const EN: Dict = {
   "graph.adminPanel": "Admin",
   "graph.profileTitle": "Open your profile",
   "graph.logout": "Log out",
+  "graph.mode.readonly": "Read-only",
+  "graph.mode.editing": "Editing",
+  "graph.mode.toEditing": "Read-only now — click to start editing",
+  "graph.mode.toReadonly": "Editing now — click to lock (read-only)",
 
   "toolbar.newModule": "New module",
   "toolbar.private": "Private",

@@ -114,6 +114,16 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   const pendingSubmit = !!data.pendingSubmit;
   const pulseClass = pendingSubmit && !matched ? " submit-pending-pulse" : "";
 
+  // ── 语义缩放（LOD）──────────────────────────────────────────────────
+  // lodCollapsed：本父模块过小，显示放大的名字卡片、淡出内部细节；
+  // lodHidden：本节点被某个已折叠的祖先吞掉，整体淡出。
+  const lodCollapsed = !!data.lodCollapsed;
+  const lodHidden = !!data.lodHidden;
+  const LOD_TRANSITION = "opacity 280ms ease";
+  // 折叠卡片的标题字号随父模块 flow 宽度放大，使其缩到屏幕上时大小大致恒定、保持可读
+  const groupW = (data.groupW as number) ?? 320;
+  const collapsedFont = Math.min(96, Math.max(22, groupW * 0.05));
+
   function PendingBadge({ small = false }: { small?: boolean }) {
     if (!pendingSubmit) return null;
     return (
@@ -150,42 +160,84 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   if (data.isParent) {
     return (
       <div
-        className={`absolute inset-0 rounded-xl border border-rule border-l-4 ${barClass} cursor-pointer${pulseClass}`}
+        className="absolute inset-0"
         style={{
-          backgroundColor: "color-mix(in srgb, var(--paper) 55%, transparent)",
-          ...highlightStyle,
-          ...opacityStyle,
+          transition: LOD_TRANSITION,
+          opacity: lodHidden ? 0 : 1,
+          pointerEvents: lodHidden ? "none" : "auto",
+          // 提升到合成层：opacity 淡入淡出走 GPU 合成，避免 280ms 过渡里逐帧重绘
+          // 内部的模糊阴影/半透明背景（缩放跨阈值时卡顿的根因）。
+          willChange: "opacity",
         }}
-        onDoubleClick={handleDoubleClick}
       >
-        <PendingBadge />
-        {/* Title badge pinned to top-left（双击由外层容器统一处理，避免重复触发） */}
+        {/* 展开态：半透明分组框 + 左上角小标题（缩放够大时显示内部细节） */}
         <div
-          className={`absolute top-3 left-3 rounded-lg px-3 py-2 border border-rule border-l-4 ${barClass} bg-paper shadow-soft cursor-pointer select-none z-10`}
+          className={`absolute inset-0 rounded-xl border border-rule border-l-4 ${barClass} cursor-pointer${pulseClass}`}
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--paper) 55%, transparent)",
+            transition: LOD_TRANSITION,
+            opacity: lodCollapsed ? 0 : 1,
+            pointerEvents: lodCollapsed ? "none" : "auto",
+            willChange: "opacity",
+            ...highlightStyle,
+            ...opacityStyle,
+          }}
+          onDoubleClick={handleDoubleClick}
         >
-          {data.isNew && (
-            <span
-              className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-paper"
-              title={t("node.newTitle")}
-            />
-          )}
-          <NodeHeader />
-          {isRenaming ? (
-            <input
-              ref={renameRef}
-              value={renameVal}
-              onChange={(e) => setRenameVal(e.target.value)}
-              onBlur={commitRename}
-              onKeyDown={onRenameKeyDown}
-              onClick={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className="font-semibold text-sm text-ink bg-transparent outline-none border-b border-accent min-w-[100px] w-auto"
-            />
-          ) : (
-            <div className="font-semibold text-sm text-ink min-w-[80px]">
+          <PendingBadge />
+          {/* Title badge pinned to top-left（双击由外层容器统一处理，避免重复触发） */}
+          <div
+            className={`absolute top-3 left-3 rounded-lg px-3 py-2 border border-rule border-l-4 ${barClass} bg-paper shadow-soft cursor-pointer select-none z-10`}
+          >
+            {data.isNew && (
+              <span
+                className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-paper"
+                title={t("node.newTitle")}
+              />
+            )}
+            <NodeHeader />
+            {isRenaming ? (
+              <input
+                ref={renameRef}
+                value={renameVal}
+                onChange={(e) => setRenameVal(e.target.value)}
+                onBlur={commitRename}
+                onKeyDown={onRenameKeyDown}
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className="font-semibold text-sm text-ink bg-transparent outline-none border-b border-accent min-w-[100px] w-auto"
+              />
+            ) : (
+              <div className="font-semibold text-sm text-ink min-w-[80px]">
+                {data.title}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 折叠态：实心卡片 + 居中放大的父模块名字（缩小到一定程度时取代内部细节） */}
+        <div
+          className={`absolute inset-0 rounded-xl border border-rule border-l-4 ${barClass} bg-paper shadow-soft cursor-pointer flex items-center justify-center px-[4%]${pulseClass}`}
+          style={{
+            transition: LOD_TRANSITION,
+            opacity: lodCollapsed ? 1 : 0,
+            pointerEvents: lodCollapsed ? "auto" : "none",
+            fontSize: `${collapsedFont}px`,
+            willChange: "opacity",
+            ...highlightStyle,
+            ...opacityStyle,
+          }}
+          onDoubleClick={handleDoubleClick}
+        >
+          <div className="text-center leading-tight overflow-hidden">
+            <span className={`${typeTextClass} font-medium`} style={{ fontSize: "0.4em" }}>
+              {data.isOwned && `${t("toolbar.private")} · `}
+              {TYPE_LABEL_KEY[data.module_type] ? t(TYPE_LABEL_KEY[data.module_type]) : data.module_type}
+            </span>
+            <div className="font-bold text-ink" style={{ fontSize: "1em" }}>
               {data.title}
             </div>
-          )}
+          </div>
         </div>
 
         <Handle type="target" position={Position.Left} className="w-3 h-3 bg-muted" />
@@ -198,7 +250,14 @@ export default memo(function ModuleNode({ data, id }: NodeProps) {
   return (
     <div
       className={`relative rounded-lg px-4 py-3 border border-rule border-l-4 ${barClass} bg-paper shadow-soft min-w-[140px] cursor-pointer select-none${pulseClass}`}
-      style={{ ...highlightStyle, ...opacityStyle }}
+      style={{
+        transition: LOD_TRANSITION,
+        opacity: lodHidden ? 0 : 1,
+        pointerEvents: lodHidden ? "none" : "auto",
+        willChange: "opacity",
+        ...highlightStyle,
+        ...opacityStyle,
+      }}
       onDoubleClick={handleDoubleClick}
     >
       <PendingBadge />

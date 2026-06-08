@@ -45,7 +45,7 @@ export default function WalletButton() {
     <>
       <button
         onClick={openModal}
-        className="text-xs font-medium border border-rule rounded-full px-3 py-1 text-muted hover:bg-paper-2 hover:text-ink"
+        className="text-xs font-medium border border-rule rounded-full px-3 py-1 text-muted hover:bg-paper-2 hover:text-ink whitespace-nowrap shrink-0"
       >
         {t("wallet.balanceShort")} <span className="tnum text-accent">¥{currentUser.balance.toFixed(2)}</span>
       </button>

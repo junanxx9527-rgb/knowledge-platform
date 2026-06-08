@@ -18,6 +18,7 @@ export default function GraphPage() {
     setModules, setEdges, searchQuery, setSearchQuery, currentUser, setCurrentUser,
     pendingIterations, refreshPendingIterations,
     pendingSubmits, refreshPendingSubmits,
+    adminReadOnly, setAdminReadOnly,
   } = useGraphStore();
   const [loading, setLoading] = useState(true);
 
@@ -33,6 +34,10 @@ export default function GraphPage() {
         setEdges(edgeRes.data);
         setCurrentUser(meRes.data);
       } catch {
+        // 校验失败（token 失效/过期，或请求被拦）：先清掉坏 token 再回登录页，
+        // 否则 / 看到 token 仍在又会跳回 /graph，造成 / ↔ /graph 无限重定向（画面狂闪）。
+        localStorage.removeItem("token");
+        setCurrentUser(null);
         router.push("/");
       } finally {
         setLoading(false);
@@ -71,7 +76,7 @@ export default function GraphPage() {
         </div>
 
         {/* 搜索框 */}
-        <div className="relative">
+        <div className="relative shrink min-w-0">
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -99,7 +104,7 @@ export default function GraphPage() {
           {t("graph.hint")}
         </span>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-3 shrink-0">
           {currentUser && currentUser.role !== "admin" && (
             <button
               onClick={async () => {
@@ -121,8 +126,32 @@ export default function GraphPage() {
           <WalletButton />
           {currentUser?.role === "admin" && (
             <button
+              onClick={() => setAdminReadOnly(!adminReadOnly)}
+              title={adminReadOnly ? t("graph.mode.toEditing") : t("graph.mode.toReadonly")}
+              className={`text-xs font-medium flex items-center gap-1.5 rounded-lg border px-2.5 py-1 whitespace-nowrap transition-colors ${
+                adminReadOnly
+                  ? "border-rule text-muted hover:text-ink hover:border-ink/30"
+                  : "border-accent/60 text-accent bg-accent-soft hover:opacity-80"
+              }`}
+            >
+              {adminReadOnly ? (
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                    d="M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2zm10-10V7a4 4 0 0 0-8 0v4h8z" />
+                </svg>
+              ) : (
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                    d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 1 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+              )}
+              {adminReadOnly ? t("graph.mode.readonly") : t("graph.mode.editing")}
+            </button>
+          )}
+          {currentUser?.role === "admin" && (
+            <button
               onClick={() => router.push("/admin")}
-              className="text-xs text-accent hover:opacity-80 font-medium flex items-center gap-1.5"
+              className="text-xs text-accent hover:opacity-80 font-medium flex items-center gap-1.5 whitespace-nowrap"
             >
               {t("graph.adminPanel")}
               {(pendingIterations + pendingSubmits) > 0 && (
@@ -135,14 +164,14 @@ export default function GraphPage() {
           {currentUser && (
             <button
               onClick={() => router.push("/profile")}
-              className="flex items-center gap-2 text-xs text-muted hover:text-ink"
+              className="flex items-center gap-2 text-xs text-muted hover:text-ink whitespace-nowrap"
               title={t("graph.profileTitle")}
             >
               <Avatar user={currentUser} size={26} />
               <span className="hidden md:flex items-center gap-1.5">
-                {currentUser.nickname || currentUser.email}
+                <span className="max-w-[120px] truncate">{currentUser.nickname || currentUser.email}</span>
                 {currentUser.role === "admin" && (
-                  <span className="px-2 py-0.5 bg-accent-soft text-accent rounded-full text-[10px] font-medium">{t("shell.admin")}</span>
+                  <span className="px-2 py-0.5 bg-accent-soft text-accent rounded-full text-[10px] font-medium shrink-0">{t("shell.admin")}</span>
                 )}
               </span>
             </button>

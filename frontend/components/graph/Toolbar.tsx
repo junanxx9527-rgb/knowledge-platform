@@ -13,7 +13,7 @@ const TYPES = [
 
 export default function Toolbar() {
   const t = useT();
-  const { addModule, removeModule, pushHistory, currentUser } = useGraphStore();
+  const { addModule, removeModule, pushHistory, currentUser, adminReadOnly } = useGraphStore();
   const [title, setTitle] = useState("");
   const [moduleType, setModuleType] = useState("tool");
   const [price, setPrice] = useState("");
@@ -23,6 +23,8 @@ export default function Toolbar() {
   // 登录用户均可见：admin 创建的是公共模块（进大图谱），user 创建的是私有模块（仅自己可见）
   if (!currentUser) return null;
   const isAdmin = currentUser.role === "admin";
+  // 管理员只读模式：隐藏「新建模块」入口（普通用户不受影响，仍可建自己的私有模块）
+  if (isAdmin && adminReadOnly) return null;
 
   async function handleCreate() {
     if (!title.trim()) return;

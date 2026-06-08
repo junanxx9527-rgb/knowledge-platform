@@ -11,6 +11,14 @@ export interface HistoryEntry {
 
 const MAX_HISTORY = 60;
 
+// 管理员只读开关的持久化键。getItem 返回 null（从未设置）时默认 true（只读），
+// 让管理员每次进图谱都先处于安全的只读态，需要改动时再手动切到编辑。
+const ADMIN_READONLY_KEY = "kg_admin_readonly";
+function loadAdminReadOnly(): boolean {
+  if (typeof window === "undefined") return true;
+  return localStorage.getItem(ADMIN_READONLY_KEY) !== "0";
+}
+
 interface GraphStore {
   modules: Module[];
   edges: Edge[];
@@ -18,6 +26,11 @@ interface GraphStore {
   renamingId: string | null;
   currentUser: CurrentUser | null;
   setCurrentUser: (u: CurrentUser | null) => void;
+
+  // 管理员「只读」开关：开启时关闭一切公共图谱编辑入口（拖拽/连边/删边/右键菜单/新建），
+  // 避免管理员浏览时误触。持久化到 localStorage，默认开（只读）。仅对 admin 生效。
+  adminReadOnly: boolean;
+  setAdminReadOnly: (v: boolean) => void;
 
   // 后台待审核迭代申请数量（红点提醒）
   pendingIterations: number;
@@ -54,6 +67,14 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
   renamingId: null,
   currentUser: null,
   setCurrentUser: (currentUser) => set({ currentUser }),
+
+  adminReadOnly: loadAdminReadOnly(),
+  setAdminReadOnly: (adminReadOnly) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(ADMIN_READONLY_KEY, adminReadOnly ? "1" : "0");
+    }
+    set({ adminReadOnly });
+  },
 
   pendingIterations: 0,
   refreshPendingIterations: async () => {

@@ -8,6 +8,7 @@ interface Props {
   x: number;
   y: number;
   isAdmin: boolean;
+  readOnly?: boolean;        // 管理员只读模式：菜单收窄为「仅查看详情」，屏蔽全部编辑项
   isOwned?: boolean;         // 非管理员：当前节点是否是「自己的私有模块」（有最高权限）
   pendingSubmit?: boolean;   // owner 视角：该私有模块是否在审核「申请提交模块」
   locked?: boolean;          // 非管理员：模块内容是否锁定（锁定则不能申请迭代）
@@ -24,7 +25,7 @@ interface Props {
 }
 
 export default function ContextMenu({
-  x, y, isAdmin, isOwned, pendingSubmit, locked, onClose,
+  x, y, isAdmin, readOnly, isOwned, pendingSubmit, locked, onClose,
   onDeleteSelf, onDeleteCascade, onAddChild, onRename, onPriceSettings, onRequestIteration,
   onViewContributors, onSubmitModule, onCancelSubmit,
 }: Props) {
@@ -79,7 +80,12 @@ export default function ContextMenu({
       className="fixed z-[1000] bg-paper border border-rule rounded-xl shadow-soft py-1 min-w-[192px] select-none"
       style={{ left: pos.x, top: pos.y }}
     >
-      {showFullMenu ? (
+      {readOnly ? (
+        /* 管理员只读模式：只保留「查看详情」，屏蔽全部编辑入口 */
+        <button onClick={onViewContributors} className={itemCls}>
+          {t("ctx.viewDetails")}
+        </button>
+      ) : showFullMenu ? (
         <>
           <button onClick={onAddChild} className={itemCls}>
             {t("ctx.addChild")}

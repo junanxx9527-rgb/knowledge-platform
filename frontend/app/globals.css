@@ -249,6 +249,21 @@ input:-webkit-autofill:active {
   background: transparent;
 }
 
+/* 连线（依赖边）交互反馈：默认细灰线，悬停加粗 + 橙色提示「可点中」，
+   选中态保持橙色。配合 KnowledgeGraph 里把边 zIndex 抬到节点之上 +
+   加宽 interactionWidth，双击删除连线不再误落到模块上。 */
+.react-flow__edge .react-flow__edge-path {
+  transition: stroke 120ms ease, stroke-width 120ms ease;
+}
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--accent, #ff4f00);
+  stroke-width: 3;
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--accent, #ff4f00);
+  stroke-width: 3;
+}
+
 /* 私有模块「审核中」呼吸边框：琥珀色光晕，1.6s 一周期。
    和搜索高亮的 boxShadow 互斥（审核中节点不会同时处于搜索高亮态）。 */
 @keyframes submitPendingPulse {

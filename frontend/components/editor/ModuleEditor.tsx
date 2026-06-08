@@ -20,24 +20,83 @@ function looksLikeMarkdown(text: string): boolean {
   );
 }
 
-type TNode = { type?: string; text?: string; content?: TNode[] };
+type TMark = { type: string; attrs?: Record<string, unknown> };
+type TNode = {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: TMark[];
+  content?: TNode[];
+};
 
-// 仅含段落/文本/软换行、没有任何富文本结构（标题、列表、代码块、引用、图片等）的扁平文档。
-// 旧数据里 Markdown 是当纯文字存进段落的，这种文档才需要按 Markdown 重新渲染。
-const FLAT_TYPES = new Set(["doc", "paragraph", "text", "hardBreak"]);
-function isFlatDoc(node: TNode): boolean {
-  if (node.type && !FLAT_TYPES.has(node.type)) return false;
-  return (node.content ?? []).every(isFlatDoc);
+// ── Tiptap JSON → Markdown 源文本（Obsidian 式：把内容统一还原成 md 源）──────
+// 块级结构（标题/列表/引用/代码块）还原成 markdown 标记，行内（加粗/斜体/行内码/
+// 删除线/链接）还原成对应符号；text 里本就字面写的 ** ` 等也原样保留。
+// 这样整篇再交给 marked 渲染时，「半生不熟」的旧数据（块级已是节点、行内还是死文本）
+// 和纯文本 md、干净富文本三种状态都能被统一、正确地渲染。
+function inlineToMarkdown(node: TNode): string {
+  if (node.type === "text") {
+    let t = node.text ?? "";
+    const marks = node.marks ?? [];
+    const has = (n: string) => marks.some((m) => m.type === n);
+    if (has("code")) return "`" + t + "`"; // 行内码内不再叠加其它标记
+    if (has("strike")) t = "~~" + t + "~~";
+    if (has("bold")) t = "**" + t + "**";
+    if (has("italic")) t = "*" + t + "*";
+    const link = marks.find((m) => m.type === "link");
+    if (link) t = "[" + t + "](" + (link.attrs?.href ?? "") + ")";
+    return t;
+  }
+  if (node.type === "hardBreak") return "  \n";
+  if (node.type === "image") return `![${node.attrs?.alt ?? ""}](${node.attrs?.src ?? ""})`;
+  return (node.content ?? []).map(inlineToMarkdown).join("");
 }
 
-// 把扁平文档还原成 Markdown 原文：顶层块用空行分隔，块内文本直接拼接，hardBreak 视为换行。
-function blockText(node: TNode): string {
-  if (node.type === "text") return node.text ?? "";
-  if (node.type === "hardBreak") return "\n";
-  return (node.content ?? []).map(blockText).join("");
+function blockToMarkdown(node: TNode): string {
+  switch (node.type) {
+    case "heading":
+      return "#".repeat(Number(node.attrs?.level) || 1) + " " + (node.content ?? []).map(inlineToMarkdown).join("");
+    case "paragraph":
+      return (node.content ?? []).map(inlineToMarkdown).join("");
+    case "codeBlock": {
+      const lang = (node.attrs?.language as string) ?? "";
+      const code = (node.content ?? []).map((c) => c.text ?? "").join("");
+      return "```" + lang + "\n" + code + "\n```";
+    }
+    case "blockquote":
+      return (node.content ?? [])
+        .map(blockToMarkdown)
+        .join("\n\n")
+        .split("\n")
+        .map((l) => "> " + l)
+        .join("\n");
+    case "bulletList":
+    case "orderedList": {
+      const ordered = node.type === "orderedList";
+      const start = Number(node.attrs?.start) || 1;
+      return (node.content ?? [])
+        .map((li, i) => {
+          const marker = ordered ? `${start + i}. ` : "- ";
+          const pad = " ".repeat(marker.length);
+          return (li.content ?? [])
+            .map(blockToMarkdown)
+            .map((blk, j) => {
+              const lines = blk.split("\n");
+              return j === 0 ? marker + lines.join("\n" + pad) : lines.map((l) => pad + l).join("\n");
+            })
+            .join("\n");
+        })
+        .join("\n");
+    }
+    case "horizontalRule":
+      return "---";
+    default:
+      return (node.content ?? []).map(inlineToMarkdown).join("");
+  }
 }
-function docToText(doc: TNode): string {
-  return (doc.content ?? []).map(blockText).join("\n\n");
+
+function docToMarkdown(doc: TNode): string {
+  return (doc.content ?? []).map(blockToMarkdown).join("\n\n");
 }
 
 interface Props {
@@ -96,21 +155,18 @@ export default function ModuleEditor({ content, onChange, readOnly = false }: Pr
   // 初始内容变化时同步（比如从服务器加载后）
   useEffect(() => {
     if (editor && content && !savedRef.current) {
-      const doc = content as TNode;
-      // 旧数据：整篇是纯文本 Markdown（只有段落/文本，无任何富文本结构）时，
-      // 拼回原文过 marked 渲染成富文本，让标题/列表/代码块等可视化区分开。
-      // emitUpdate:false → 不回写数据库（只读访客也能看到渲染效果）；
-      // owner/admin 一旦编辑，富文本版本会随自动保存自然持久化。
-      if (isFlatDoc(doc)) {
-        const text = docToText(doc);
-        if (looksLikeMarkdown(text)) {
-          const html = marked.parse(text, { async: false }) as string;
-          editor.commands.setContent(html, { emitUpdate: false });
-          savedRef.current = true;
-          return;
-        }
+      // Obsidian 式渲染：无论内容是纯文本 md、半转过的（块级是节点但行内仍是 ** 死文本）、
+      // 还是干净富文本，统一序列化回 markdown 源 → 整篇过 marked → 渲染。
+      // 这样标题/列表/加粗/行内码等块级+行内都由同一个解析器处理，视觉上彻底区分开。
+      // emitUpdate:false → 纯展示层渲染，不回写数据库（只读访客也生效）；
+      // owner/admin 一旦编辑，渲染后的富文本会随自动保存自然持久化。
+      const md = docToMarkdown(content as TNode);
+      if (md.trim() && looksLikeMarkdown(md)) {
+        const html = marked.parse(md, { async: false }) as string;
+        editor.commands.setContent(html, { emitUpdate: false });
+      } else {
+        editor.commands.setContent(content as object, { emitUpdate: false });
       }
-      editor.commands.setContent(doc as object, { emitUpdate: false });
       savedRef.current = true;
     }
   }, [editor, content]);

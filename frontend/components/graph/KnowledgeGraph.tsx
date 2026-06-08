@@ -41,6 +41,14 @@ const LEAF_W = 180;
 const LEAF_H = 70;
 const GROUP_PAD = 60;
 
+// ── 语义缩放（LOD）阈值 ──────────────────────────────────────────────
+// 当一个父模块在屏幕上的宽度（flow 宽度 × 当前缩放）小于 COLLAPSE_PX 时，
+// 折叠它：隐藏内部子模块，改用一个放大的父模块名字卡片占据这片区域。
+// EXPAND_PX 略大于 COLLAPSE_PX，形成一段「迟滞带」防止临界处反复抖动；带要尽量窄、
+// 对称夹在同一阈值(~300px)附近，否则放大/缩小时的折叠点会明显不一致。
+const LOD_COLLAPSE_PX = 295;
+const LOD_EXPAND_PX = 305;
+
 function topoSort(modules: Module[]): Module[] {
   const result: Module[] = [];
   const visited = new Set<string>();
@@ -127,10 +135,14 @@ export default function KnowledgeGraph() {
     popUndo,
     popRedo,
     currentUser,
+    adminReadOnly,
   } = useGraphStore();
 
   // admin 可编辑公共图谱；普通用户对自己私有模块享有最高权限，对公共模块只读
   const isAdmin = currentUser?.role === "admin";
+  // 管理员开启「只读」时，关闭其全部编辑入口（防误触）。普通用户不受影响——
+  // 他们对自己的私有模块本就该可编辑。
+  const adminLocked = isAdmin && adminReadOnly;
   // 当前节点是否是「我自己的私有模块」（owner=自己）。后端只下发我可见的模块，
   // 故 owner 非空必然=我。
   const isOwnedById = useCallback(
@@ -228,7 +240,7 @@ export default function KnowledgeGraph() {
         ...(visibleParent
           ? { parentNode: visibleParent, ...(canFullyDrag ? {} : { extent: "parent" as const }) }
           : {}),
-        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new, isOwned, pendingSubmit: m.pending_submit },
+        data: { title: m.title, module_type: m.module_type, isParent, price: m.price, locked: m.locked, isNew: m.is_new, isOwned, pendingSubmit: m.pending_submit, groupW: computedW[m.id] ?? LEAF_W, groupH: computedH[m.id] ?? LEAF_H },
         style: isParent ? { width: computedW[m.id], height: computedH[m.id] } : undefined,
         zIndex: m.parent_id ? 10 : 0,
       };
@@ -239,16 +251,109 @@ export default function KnowledgeGraph() {
     id: e.id,
     source: e.source_id,
     target: e.target_id,
+    // zIndex 高于所有节点（root=0 / 嵌套=10，见 buildRfNodes 的 zIndex），
+    // 否则连线被父模块的半透明大框盖住——双击删除会落到模块上、误进详情页。
+    zIndex: 50,
+    // 加宽不可见的交互判定带，让细线更易点中（默认 20）。
+    interactionWidth: 28,
     style: { strokeWidth: 2 },
   }));
 
   const [nodes, setNodes, onNodesChange] = useNodesState(buildRfNodes());
   const [edges, setEdges, onEdgesChange] = useEdgesState(rfEdgesComputed);
 
+  // ── 语义缩放（LOD）状态 ────────────────────────────────────────────
+  // zoomRef：当前缩放（onMove 实时写入）；lodBelowRef：每个父模块上一帧是否处于
+  // 「过小」状态（用于迟滞判断）；hiddenIdsRef：当前被折叠父模块吞掉、应淡出的节点集合。
+  const zoomRef = useRef(1);
+  const lodBelowRef = useRef<Record<string, boolean>>({});
+  const hiddenIdsRef = useRef<Set<string>>(new Set());
+  const lodRafRef = useRef<number | null>(null);
+
+  // 根据当前缩放，重算每个节点的 lodCollapsed / lodHidden 并写回 data；
+  // 边则按两端是否被隐藏来决定淡入淡出。仅在状态真正变化时才更新数组引用，
+  // 连续缩放时大多数帧直接复用旧引用，开销很低；平滑过渡交给 CSS transition。
+  const applyLod = useCallback((zoomNow: number) => {
+    setNodes((prev) => {
+      // 1) 每个父模块是否「过小」（带迟滞：已折叠的要放大到 EXPAND_PX 才展开）。
+      //    这一步很便宜（O(父模块数)，无分配）。若没有任何父模块的折叠状态发生翻转，
+      //    这一帧的 LOD 结果与上一帧完全相同 → 直接复用旧数组提前返回，跳过下面
+      //    建 Map / 祖先回溯 / 全量 .map 的开销。连续缩放/平移时绝大多数帧走此快路，
+      //    是消除缩放卡顿的关键。
+      const below: Record<string, boolean> = {};
+      let changedBelow = false;
+      for (const n of prev) {
+        if (!n.data?.isParent) { below[n.id] = false; continue; }
+        const px = ((n.data?.groupW as number) ?? LEAF_W) * zoomNow;
+        const wasBelow = lodBelowRef.current[n.id] ?? false;
+        const b = wasBelow ? px < LOD_EXPAND_PX : px < LOD_COLLAPSE_PX;
+        below[n.id] = b;
+        if (b !== wasBelow) changedBelow = true;
+      }
+      if (!changedBelow) return prev;
+      lodBelowRef.current = below;
+      // 2) 某节点的任一「祖先」过小 → 该节点被折叠卡片吞掉，应隐藏
+      const byId = new Map(prev.map((n) => [n.id, n]));
+      const isHidden = (id: string): boolean => {
+        let cur = byId.get(id);
+        cur = cur?.parentNode ? byId.get(cur.parentNode) : undefined;
+        while (cur) {
+          if (below[cur.id]) return true;
+          cur = cur.parentNode ? byId.get(cur.parentNode) : undefined;
+        }
+        return false;
+      };
+      const hiddenIds = new Set<string>();
+      let changed = false;
+      const next = prev.map((n) => {
+        const hidden = isHidden(n.id);
+        // collapsed：自己过小、但没有被更高层祖先吞掉 → 显示放大的名字卡片
+        const collapsed = !!below[n.id] && !hidden;
+        if (hidden) hiddenIds.add(n.id);
+        const d = n.data as { lodHidden?: boolean; lodCollapsed?: boolean };
+        if (d.lodHidden === hidden && d.lodCollapsed === collapsed) return n;
+        changed = true;
+        return { ...n, data: { ...n.data, lodHidden: hidden, lodCollapsed: collapsed } };
+      });
+      hiddenIdsRef.current = hiddenIds;
+      return changed ? next : prev;
+    });
+    // 边：任一端被隐藏 → 淡出（opacity 过渡见 style）
+    setEdges((prev) => {
+      const hiddenIds = hiddenIdsRef.current;
+      let changed = false;
+      const next = prev.map((e) => {
+        const hide = hiddenIds.has(e.source) || hiddenIds.has(e.target);
+        const opacity = hide ? 0 : 1;
+        if ((e.style?.opacity ?? 1) === opacity) return e;
+        changed = true;
+        return { ...e, style: { ...e.style, opacity, transition: "opacity 280ms ease" } };
+      });
+      return changed ? next : prev;
+    });
+  }, [setNodes, setEdges]);
+
+  // onMove 高频触发，用 rAF 合并到每帧一次
+  const scheduleLod = useCallback((zoomNow: number) => {
+    zoomRef.current = zoomNow;
+    if (lodRafRef.current != null) return;
+    lodRafRef.current = requestAnimationFrame(() => {
+      lodRafRef.current = null;
+      applyLod(zoomRef.current);
+    });
+  }, [applyLod]);
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setNodes(buildRfNodes()); }, [modules]);
+  useEffect(() => {
+    setNodes(buildRfNodes());
+    // 重建的节点丢失了 LOD 标记，必须强制重算一次：清空迟滞/隐藏缓存，
+    // 让下面的 applyLod 不会因「below 与旧值相同」而走快路跳过重算。
+    lodBelowRef.current = {};
+    hiddenIdsRef.current = new Set();
+    applyLod(zoomRef.current);
+  }, [modules]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setEdges(rfEdgesComputed); }, [storeEdges]);
+  useEffect(() => { setEdges(rfEdgesComputed); applyLod(zoomRef.current); }, [storeEdges]);
 
   useEffect(() => {
     if (addingChildTo) {
@@ -261,6 +366,7 @@ export default function KnowledgeGraph() {
   useEffect(() => {
     async function onKeyDown(e: KeyboardEvent) {
       if (!e.ctrlKey) return;
+      if (adminLocked) return;  // 只读：禁用撤销/重做，避免误改公共图谱
       try {
         if (e.key === "z" && !e.shiftKey) {
           e.preventDefault();
@@ -277,7 +383,7 @@ export default function KnowledgeGraph() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [popUndo, popRedo]);
+  }, [popUndo, popRedo, adminLocked]);
 
   // ── Drag stop: handle nest / un-nest / save position ─────────────────
   // 完整逻辑（嵌套 / 解套 / 存位置）：admin 操作公共模块、user 操作自己私有模块
@@ -287,6 +393,7 @@ export default function KnowledgeGraph() {
       // draggedNode 偶发为 undefined（React Flow v11 在某些拖拽边缘场景下回调不带节点）——
       // 不守卫的话下面 draggedNode.id 会直接抛 "reading 'id' of undefined"。
       if (!rfInstance || !draggedNode) return;
+      if (adminLocked) return;  // 只读：不落库任何拖拽结果
       const allNodes = rfInstance.getNodes();
       try {
 
@@ -422,8 +529,7 @@ export default function KnowledgeGraph() {
         console.error("drag save failed:", err);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rfInstance, storeUpdateModule, modules, pushHistory, isAdmin]
+    [rfInstance, storeUpdateModule, modules, pushHistory, isAdmin, adminLocked]
   );
 
   // ── Edge 删除可见性：判断当前用户是否能删某条边 ────────────────────
@@ -442,6 +548,7 @@ export default function KnowledgeGraph() {
   // ── Connect (draw dependency edge) ───────────────────────────────────
   const onConnect = useCallback(
     async (connection: Connection) => {
+      if (adminLocked) return;  // 只读：禁止连边
       if (!connection.source || !connection.target) return;
       try {
         const res = await createEdge(connection.source, connection.target);
@@ -463,12 +570,13 @@ export default function KnowledgeGraph() {
         });
       } catch {}
     },
-    [storeAddEdge, storeRemoveEdge, pushHistory]
+    [storeAddEdge, storeRemoveEdge, pushHistory, adminLocked]
   );
 
   // ── Double-click edge → delete ────────────────────────────────────────
   const onEdgeDoubleClick: EdgeMouseHandler = useCallback(
     async (_, edge) => {
+      if (adminLocked) return;  // 只读：禁止删边
       if (!canDeleteEdge(edge.id)) return;  // 没权限的边静默忽略双击
       if (!confirm(t("kg.deleteEdgeConfirm"))) return;
       const deletedEdge = storeEdges.find((e) => e.id === edge.id);
@@ -487,7 +595,7 @@ export default function KnowledgeGraph() {
         });
       }
     },
-    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory, canDeleteEdge, t]
+    [storeEdges, storeRemoveEdge, storeAddEdge, pushHistory, canDeleteEdge, t, adminLocked]
   );
 
   const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
@@ -697,15 +805,25 @@ export default function KnowledgeGraph() {
         onEdgeDoubleClick={onEdgeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onPaneClick={() => { setContextMenu(null); setAddingChildTo(null); }}
-        onInit={(inst) => { setRfInstance(inst); rfRef.current = inst; }}
-        nodesDraggable={true}
-        nodesConnectable={true}
+        onInit={(inst) => {
+          setRfInstance(inst);
+          rfRef.current = inst;
+          // fitView 在 init 之后才定缩放，延后一拍读取真实 zoom 再算 LOD
+          setTimeout(() => scheduleLod(inst.getViewport().zoom), 60);
+        }}
+        onMove={(_, vp) => scheduleLod(vp.zoom)}
+        nodesDraggable={!adminLocked}
+        nodesConnectable={!adminLocked}
         zoomOnDoubleClick={false}
         // 指针需移动 >4px 才算拖拽：原地（双）击不再被误判为零距离拖拽，
         // 否则已选中节点的双击会被拖拽手势吞掉 dblclick → 模块第二次打不开
         // （也是 onNodeDragStop 收到 undefined 节点的根因）。
         nodeDragThreshold={4}
         connectionRadius={60}
+        // React Flow 默认 maxZoom=2（放大到 2 倍即到顶）。放宽到 8 倍，
+        // 可以贴近任意区域把局部看清；minZoom 同步放宽便于缩小看全局。
+        minZoom={0.1}
+        maxZoom={8}
         fitView
         deleteKeyCode={null}
       >
@@ -726,6 +844,7 @@ export default function KnowledgeGraph() {
       {contextMenu && (
         <ContextMenu
           {...contextMenu}
+          readOnly={adminLocked}
           isAdmin={isAdmin}
           isOwned={isOwnedById(contextMenu.nodeId)}
           pendingSubmit={modules.find((m) => m.id === contextMenu.nodeId)?.pending_submit}
